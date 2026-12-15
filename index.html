@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF Desk</title>
+<meta name="description" content="Merge, split, rearrange, convert and stamp PDFs in your browser. Files stay on your device.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <a class="wordmark" href="./" aria-label="PDF Desk, start over">
+      <svg viewBox="0 0 28 28" aria-hidden="true"><rect x="6" y="3" width="15" height="20" rx="1.5" class="sheet-back"/><rect x="3" y="6" width="15" height="20" rx="1.5" class="sheet-front"/><path d="M6.5 12h8M6.5 15.5h8M6.5 19h5" class="sheet-lines"/></svg>
+      <span>PDF Desk</span>
+    </a>
+    <p class="promise"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 7V5a4 4 0 0 1 8 0v2M3.5 7h9v7h-9z"/></svg>Files stay on this device. Nothing is uploaded.</p>
+  </header>
+
+  <nav class="rail" aria-label="Tools">
+    <div class="group">
+      <h2>Arrange</h2>
+      <button data-tool="merge">Merge</button>
+      <button data-tool="organize">Rearrange pages</button>
+      <button data-tool="split">Split</button>
+    </div>
+    <div class="group">
+      <h2>Convert</h2>
+      <button data-tool="img2pdf">Images to PDF</button>
+      <button data-tool="pdf2img">PDF to images</button>
+      <button data-tool="pdf2txt">PDF to text</button>
+    </div>
+    <div class="group">
+      <h2>Mark</h2>
+      <button data-tool="watermark">Watermark</button>
+      <button data-tool="numbers">Page numbers</button>
+    </div>
+    <div class="group">
+      <h2>Shrink</h2>
+      <button data-tool="compress">Compress</button>
+    </div>
+  </nav>
+
+  <main class="desk" id="desk" tabindex="-1">
+    <div class="desk-head">
+      <h1 id="tool-title">Merge</h1>
+      <p id="tool-help"></p>
+    </div>
+    <div id="surface" class="surface"></div>
+    <div id="drop-veil" class="drop-veil" hidden><p>Drop to add</p></div>
+  </main>
+
+  <footer class="bar" id="bar">
+    <p id="summary" class="summary" aria-live="polite"></p>
+    <div id="options" class="options"></div>
+    <div class="actions">
+      <button id="add-more" class="ghost" hidden>Add files</button>
+      <button id="clear" class="ghost" hidden>Clear</button>
+      <button id="run" class="primary" disabled>Merge and download</button>
+    </div>
+  </footer>
+</div>
+
+<input id="picker" type="file" hidden multiple>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
