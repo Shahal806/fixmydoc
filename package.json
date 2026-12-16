@@ -1,0 +1,20 @@
+{
+  "name": "docvana",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Document tools that run entirely in the browser.",
+  "license": "MIT",
+  "scripts": {
+    "serve": "node tests/serve.js 8080",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@cantoo/pdf-lib": "2.11.1",
+    "@playwright/test": "1.63.0",
+    "docx": "9.5.1",
+    "jszip": "3.10.1",
+    "mammoth": "1.13.1",
+    "pdfjs-dist": "3.11.174",
+    "xlsx": "0.18.5"
+  }
+}
