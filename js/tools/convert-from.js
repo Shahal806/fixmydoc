@@ -9,7 +9,7 @@ PD.tool({ id: 'pdf2img', cat: 'from', icon: 'IMG', name: 'PDF to images', desc: 
   async run([f], o, { progress }) {
     const d = await PD.pjs(f); const list = pageList(o, d.numPages); const out = []; const type = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[o.fmt];
     for (let k = 0; k < list.length; k++) { const p = await d.getPage(list[k]); const c = await PD.renderPage(p, o.dpi / 72); out.push({ name: `${PD.base(f.name)}_p${list[k]}.${o.fmt}`, data: await PD.canvasBlob(c, type, 0.9), note: `${c.width}×${c.height}` }); progress((k + 1) / list.length, `Page ${list[k]}`); }
-    d.destroy(); return out;
+    await PD.closePdf(d); return out;
   } });
 
 PD.tool({ id: 'extract-images', cat: 'from', icon: 'PIC', name: 'Extract images', desc: 'Pull out the original photos and graphics embedded inside a PDF.', action: 'Extract images', keywords: 'images photos pictures extract embedded',
@@ -31,7 +31,7 @@ PD.tool({ id: 'extract-images', cat: 'from', icon: 'PIC', name: 'Extract images'
       }
       progress(i / d.numPages, `Page ${i}`);
     }
-    d.destroy(); if (!out.length) throw new Error('No embedded images found (pages may be vector drawings or text only). Use PDF to images instead.'); return out;
+    await PD.closePdf(d); if (!out.length) throw new Error('No embedded images found (pages may be vector drawings or text only). Use PDF to images instead.'); return out;
   } });
 
 /* ---------- structure guess from positioned text ---------- */
@@ -120,7 +120,7 @@ PD.tool({ id: 'pdf2ppt', cat: 'from', icon: 'PPT', name: 'PDF to PowerPoint', de
   async run([f], o, { progress }) {
     const d = await PD.pjs(f); const imgs = []; let ratio = null;
     for (let i = 1; i <= d.numPages; i++) { const p = await d.getPage(i); const c = await PD.renderPage(p, +o.q); if (!ratio) ratio = c.width / c.height; imgs.push({ w: c.width, h: c.height, bytes: new Uint8Array(await (await PD.canvasBlob(c, 'image/jpeg', 0.88)).arrayBuffer()) }); progress(i / d.numPages, `Page ${i}`); }
-    d.destroy(); const w = 10, h = +(w / (ratio || 4 / 3)).toFixed(3);
+    await PD.closePdf(d); const w = 10, h = +(w / (ratio || 4 / 3)).toFixed(3);
     return { name: PD.base(f.name) + '.pptx', data: await PD.imagesToPptx(imgs, { w, h }) };
   } });
 

@@ -3,7 +3,7 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs'), path = require('path');
 const { PDFDocument } = require('@cantoo/pdf-lib');
 const JSZip = require('jszip'), XLSX = require('xlsx'), mammoth = require('mammoth');
-const pdfjs = require('pdfjs-dist/legacy/build/pdf.js');
+const pdfjsReady = import('pdfjs-dist/legacy/build/pdf.mjs');
 
 const FX = n => path.join(__dirname, 'fixtures', n);
 const errorsOf = page => { const e = []; page.on('pageerror', x => e.push(String(x))); page.on('console', m => { if (m.type() === 'error') e.push(m.text()); }); return e; };
@@ -12,7 +12,7 @@ async function choose(page, files, sel = '#dz') { const [fc] = await Promise.all
 async function run(page, btn = '#go') { const [d] = await Promise.all([page.waitForEvent('download', { timeout: 110000 }), page.click(btn)]); const p = await d.path(); return { path: p, name: d.suggestedFilename(), buf: fs.readFileSync(p) }; }
 async function runZip(page, btn = '#go') { await page.click(btn); await page.locator('#dlall, #za').first().waitFor({ timeout: 110000 }); const [d] = await Promise.all([page.waitForEvent('download'), page.locator('#dlall, #za').first().click()]); return JSZip.loadAsync(fs.readFileSync(await d.path())); }
 const seg = (page, opt, v) => page.click(`[data-opt="${opt}"] button[data-v="${v}"]`);
-async function pdfText(buf, password) { const d = await pdfjs.getDocument({ data: new Uint8Array(buf), password, isEvalSupported: false, disableFontFace: true, standardFontDataUrl: path.join(__dirname, '../node_modules/pdfjs-dist/standard_fonts/'), verbosity: 0 }).promise; const out = []; for (let i = 1; i <= d.numPages; i++) { const tc = await (await d.getPage(i)).getTextContent(); out.push(tc.items.map(x => x.str).join(' ')); } await d.destroy(); return out; }
+async function pdfText(buf, password) { const task = (await pdfjsReady).getDocument({ data: new Uint8Array(buf), password, isEvalSupported: false, disableFontFace: true, standardFontDataUrl: path.join(__dirname, '../node_modules/pdfjs-dist/standard_fonts') + '/', verbosity: 0 }); const d = await task.promise; const out = []; for (let i = 1; i <= d.numPages; i++) { const tc = await (await d.getPage(i)).getTextContent(); out.push(tc.items.map(x => x.str).join(' ')); } await task.destroy(); return out; }
 const pages = async buf => (await PDFDocument.load(buf)).getPageCount();
 
 test('01 home lists every tool, groups and search work, no errors', async ({ page }) => {

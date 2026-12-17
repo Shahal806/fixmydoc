@@ -6,7 +6,7 @@
   "license": "MIT",
   "scripts": {
     "serve": "node tests/serve.js 8080",
-    "test": "playwright test"
+    "test": "node tests/vendor-versions.cjs && node tests/vendor-smoke.cjs && playwright test"
   },
   "devDependencies": {
     "@cantoo/pdf-lib": "2.11.1",
@@ -14,7 +14,7 @@
     "docx": "9.5.1",
     "jszip": "3.10.1",
     "mammoth": "1.13.1",
-    "pdfjs-dist": "3.11.174",
-    "xlsx": "0.18.5"
+    "pdfjs-dist": "6.5.438",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   }
 }

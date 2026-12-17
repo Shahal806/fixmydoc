@@ -25,7 +25,7 @@ PD.scanFilter = (c, mode) => {
 const loadScanPages = async files => {
   const pages = [];
   for (const f of files) {
-    if (PD.ext(f.name) === 'pdf') { const d = await PD.pjs(f); for (let i = 1; i <= d.numPages; i++) { const p = await d.getPage(i); const c = await PD.renderPage(p, 2); pages.push({ src: c, name: `${f.name} p${i}`, rot: 0, crop: null, mode: 'enhance' }); } d.destroy(); }
+    if (PD.ext(f.name) === 'pdf') { const d = await PD.pjs(f); for (let i = 1; i <= d.numPages; i++) { const p = await d.getPage(i); const c = await PD.renderPage(p, 2); pages.push({ src: c, name: `${f.name} p${i}`, rot: 0, crop: null, mode: 'enhance' }); } await PD.closePdf(d); }
     else { const bmp = await createImageBitmap(f); const s = Math.min(1, 3000 / Math.max(bmp.width, bmp.height)); const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); pages.push({ src: c, name: f.name, rot: 0, crop: null, mode: 'enhance' }); }
   }
   return pages;
