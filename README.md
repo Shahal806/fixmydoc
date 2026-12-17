@@ -71,6 +71,19 @@ npm run test:matrix
 
 ---
 
+## Chrome Extension (Manifest V3)
+
+Build a clean, strict-CSP Manifest V3 package (`dist/fixmydoc-cws.zip` and `dist/unpacked/`):
+
+```bash
+npm run build:cws
+npx playwright test tests/extension.spec.js
+```
+
+Store-ready `1280×800` screenshots are included in [`docs/store-assets/`](docs/store-assets/).
+
+---
+
 ## Honest Limits
 
 - **Complex Office layouts:** Word and PowerPoint conversion preserves headings, paragraphs, lists, tables, images, and basic slide positioning. Complex multi-column layouts, embedded charts, macros, and SmartArt are not reproduced identically.
