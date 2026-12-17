@@ -12,7 +12,7 @@ PD.tool({ id: 'merge', cat: 'organize', icon: 'MRG', name: 'Merge PDF', desc: 'C
       progress((i + 0.3) / files.length, `Adding ${files[i].name}`);
       const src = await PD.loadPdf(files[i]); const ps = await out.copyPages(src, src.getPageIndices()); ps.forEach(p => out.addPage(p));
     }
-    out.setTitle(PD.base(o.name || 'merged')); out.setProducer('Docvana');
+    out.setTitle(PD.base(o.name || 'merged')); out.setProducer('FixMyDoc');
     let name = (o.name || 'merged.pdf').trim(); if (!/\.pdf$/i.test(name)) name += '.pdf';
     const r = await PD.savePdf(out, name); r.note = out.getPageCount() + ' pages'; return r;
   } });

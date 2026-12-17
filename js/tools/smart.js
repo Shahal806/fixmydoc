@@ -21,7 +21,7 @@ PD.ocrWorker = async (langs, onProg) => {
   return Tesseract.createWorker(langs, 1, { workerPath: new URL('vendor/ocr/worker.min.js', location.href).href, corePath: new URL('vendor/ocr/', location.href).href, langPath: new URL('vendor/ocr/lang', location.href).href, workerBlobURL: false, gzip: true, logger: m => onProg && onProg(m) });
 };
 PD.tool({ id: 'ocr', cat: 'smart', icon: 'OCR', name: 'OCR — make scans searchable', desc: 'Recognise text in scanned PDFs and photos. Get a searchable PDF and the text. Works offline.', multiple: true, accept: '.pdf,application/pdf,image/*', action: 'Run OCR', dropLabel: 'Choose scanned PDFs or photos', keywords: 'ocr scan recognize text searchable image to text arabic english',
-  options: [{ type: 'seg', id: 'lang', label: 'Language', value: 'eng', str: true, choices: [['eng', 'English'], ['ara', 'Arabic'], ['eng+ara', 'English + Arabic']] }, { type: 'seg', id: 'q', label: 'Accuracy', value: 2.5, choices: [[1.8, 'Fast'], [2.5, 'Good'], [3.5, 'Best (slow)']] }, { type: 'check', id: 'txt', label: 'Also save the text as .txt', value: true }],
+  options: [{ type: 'seg', id: 'lang', label: 'Language', value: 'eng', str: true, choices: [['eng', 'English'], ['ara', 'Arabic'], ['eng+ara', 'English + Arabic']] }, { type: 'seg', id: 'q', label: 'Accuracy', value: 2.5, choices: [[1.8, 'Fast'], [2.5, 'Good'], [3.5, 'Best (slow)']] }, { type: 'check', id: 'txt', label: 'Also save the text as .txt', value: true }, { type: 'notice', kind: 'ok', html: '<strong>Offline-ready OCR:</strong> English and Arabic recognition models are bundled locally and run entirely in your browser with zero uploads.' }],
   async run(files, o, { progress }) {
     let status = ''; const w = await PD.ocrWorker(o.lang, m => { if (m.status) status = m.status; });
     const out = [];
@@ -39,7 +39,7 @@ PD.tool({ id: 'ocr', cat: 'smart', icon: 'OCR', name: 'OCR — make scans search
           const one = await PDFDocument.load(new Uint8Array(data.pdf)); const [pg] = await outDoc.copyPages(one, [0]);
           const s = pages[i].w / pg.getWidth(); pg.scale(s, s); outDoc.addPage(pg);
         }
-        outDoc.setProducer('Docvana OCR');
+        outDoc.setProducer('FixMyDoc OCR');
         out.push(await PD.savePdf(outDoc, PD.base(f.name) + '_ocr.pdf'));
         if (o.txt) out.push({ name: PD.base(f.name) + '_ocr.txt', data: new Blob([allText], { type: 'text/plain' }), note: allText.split(/\s+/).filter(Boolean).length + ' words' });
       }

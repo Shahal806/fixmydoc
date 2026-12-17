@@ -32,8 +32,10 @@ PD.applyObjects = async (doc, objs) => {
     } else if (o.kind === 'ellipse') { const b = PD.mapBox(o.u0, o.v0, o.u1, o.v1, pg); pg.drawEllipse({ x: b.x + b.width / 2, y: b.y + b.height / 2, xScale: b.width / 2, yScale: b.height / 2, borderColor: col, borderWidth: o.stroke || 2 }); }
     else if (o.kind === 'line' || o.kind === 'draw') { const pts = o.kind === 'line' ? [[o.u0, o.v0], [o.u1, o.v1]] : o.pts; for (let i = 1; i < pts.length; i++) { const a = PD.mapPt(pts[i - 1][0], pts[i - 1][1], pg), b = PD.mapPt(pts[i][0], pts[i][1], pg); pg.drawLine({ start: { x: a.x, y: a.y }, end: { x: b.x, y: b.y }, thickness: o.stroke || 2, color: col, opacity: o.opacity ?? 1, lineCap: 1 }); } }
     else if (o.kind === 'text') {
-      const f = await font(o.font || 'helv'); const size = o.size || 14; const lines = String(o.text || '').split('\n');
-      lines.forEach((ln, i) => { const v = o.v0 + (size * 1.25 * (i + 1) - size * 0.25) / vs.h; const p = PD.mapPt(o.u0, v, pg); pg.drawText(PD.safeText(f, ln), { x: p.x, y: p.y, size, font: f, color: col, opacity: o.opacity ?? 1, rotate: degrees(p.r) }); });
+      const needUni = PD.needsUnicode(o.text);
+      const f = needUni ? await PD.unicodeFont(doc, /b$/.test(o.font || '')) : await font(o.font || 'helv');
+      const size = o.size || 14; const lines = String(o.text || '').split('\n');
+      lines.forEach((ln, i) => { const v = o.v0 + (size * 1.25 * (i + 1) - size * 0.25) / vs.h; const p = PD.mapPt(o.u0, v, pg); PD.drawSmartText(pg, ln, { x: p.x, y: p.y, size, font: f, color: col, opacity: o.opacity ?? 1, rotate: p.r ? degrees(p.r) : undefined }); });
     } else if (o.kind === 'image') {
       let im = imgs.get(o.img); if (!im) { im = /png/i.test(o.img.mime) ? await doc.embedPng(o.img.bytes) : await doc.embedJpg(o.img.bytes); imgs.set(o.img, im); }
       const p = PD.mapPt(o.u0, o.v1, pg); const w = (o.u1 - o.u0) * vs.w, h = (o.v1 - o.v0) * vs.h;
@@ -191,7 +193,7 @@ editorTool({ id: 'sign', cat: 'edit', icon: 'SGN', name: 'Sign PDF', desc: 'Draw
 /* Redact: true removal — affected pages are re-drawn as images with black boxes, so hidden text cannot be recovered */
 editorTool({ id: 'redact', cat: 'edit', icon: 'RDX', name: 'Redact PDF', desc: 'Black out text and areas for good — content under the boxes is destroyed, not hidden.', action: 'Redact and save', keywords: 'redact blackout hide sensitive remove private censor gdpr',
   modes: [['redact', 'Draw box'], ['select', 'Select / move']], panelTitle: 'Redaction',
-  panel: `<div class="field"><label for="rq">Find and redact text</label><div class="row" style="flex-wrap:nowrap"><input class="inp" id="rq" placeholder="e.g. a name, email, IBAN"><button type="button" class="btn" id="rfind">Mark</button></div></div><label class="chk"><input type="checkbox" id="rre"> Treat as a pattern (regex)</label><div class="row"><button type="button" class="btn" id="remail">Mark emails</button><button type="button" class="btn" id="rphone">Mark phone numbers</button></div><p class="small mut" style="margin:0" id="rinfo">Pages with redactions are flattened to images so nothing underneath survives. Other pages stay as they are.</p>`,
+  panel: `<div class="notice notice-warn" role="note"><div><strong>Irreversible redaction:</strong> Affected pages are flattened to images before saving so redacted text and metadata underneath are permanently destroyed and cannot be recovered. Keep a backup copy of your original PDF.</div></div><div class="field"><label for="rq">Find and redact text</label><div class="row" style="flex-wrap:nowrap"><input class="inp" id="rq" placeholder="e.g. a name, email, IBAN"><button type="button" class="btn" id="rfind">Mark</button></div></div><label class="chk"><input type="checkbox" id="rre"> Treat as a pattern (regex)</label><div class="row"><button type="button" class="btn" id="remail">Mark emails</button><button type="button" class="btn" id="rphone">Mark phone numbers</button></div><p class="small mut" style="margin:0" id="rinfo">Mark areas on the page or search text above, review the black boxes, then save.</p>`,
   setup(ed, host) {
     const mark = async re => {
       if (!ed.file) return PD.toast('Choose a PDF first'); let count = 0;
@@ -209,7 +211,7 @@ editorTool({ id: 'redact', cat: 'edit', icon: 'RDX', name: 'Redact PDF', desc: '
     const raster = await PD.rasterDoc(ed.file, { scale: 2, quality: 0.9, paint: (c, i) => { const x = c.getContext('2d'); x.fillStyle = '#000'; boxes.filter(b => b.page === i - 1).forEach(b => x.fillRect(b.u0 * c.width, b.v0 * c.height, (b.u1 - b.u0) * c.width, (b.v1 - b.v0) * c.height)); } });
     const src = await PD.loadPdf(ed.file); const out = await PDFDocument.create();
     for (let i = 0; i < src.getPageCount(); i++) { const [pg] = await out.copyPages(pagesHit.includes(i) ? raster : src, [i]); out.addPage(pg); }
-    out.setProducer('Docvana'); out.setTitle(''); out.setAuthor(''); out.setSubject(''); out.setKeywords([]);
+    out.setProducer('FixMyDoc'); out.setTitle(''); out.setAuthor(''); out.setSubject(''); out.setKeywords([]);
     const r = await PD.savePdf(out, PD.base(ed.file.name) + '_redacted.pdf'); return r;
   } });
 
@@ -241,8 +243,10 @@ PD.tool({ id: 'page-numbers', cat: 'edit', icon: '123', name: 'Page numbers & he
   async run(files, o) {
     const out = [];
     for (const f of files) {
-      const d = await PD.loadPdf(f); const font = await d.embedFont(StandardFonts.Helvetica); const n = d.getPageCount(); const list = (o.pages || '').trim() ? PD.expandRanges(o.pages, n) : null; const tot = list ? list.length : n;
-      let k = 0; const tmpl = o.fmt === 'custom' ? o.custom : o.fmt; const today = PD.today();
+      const d = await PD.loadPdf(f); const tmpl = o.fmt === 'custom' ? o.custom : o.fmt; const today = PD.today();
+      const useUni = PD.needsUnicode(tmpl) || PD.needsUnicode(PD.base(f.name));
+      const font = useUni ? await PD.unicodeFont(d, false) : await d.embedFont(StandardFonts.Helvetica); const n = d.getPageCount(); const list = (o.pages || '').trim() ? PD.expandRanges(o.pages, n) : null; const tot = list ? list.length : n;
+      let k = 0;
       d.getPages().forEach((pg, i) => { if (list && !list.includes(i + 1)) return; const num = (+o.start || 1) + k++; const txt = PD.safeText(font, tmpl.replace(/\{n\}/g, num).replace(/\{total\}/g, tot + (+o.start || 1) - 1).replace(/\{file\}/g, PD.base(f.name)).replace(/\{date\}/g, today)); const w = font.widthOfTextAtSize(txt, o.size); const r = (pg.getRotation().angle || 0) % 360; const m = o.margin * 72 / 25.4;
         if (r) { const vs = PD.viewSize(pg); const u = o.pos[1] === 'l' ? m / vs.w : o.pos[1] === 'r' ? 1 - (m + w) / vs.w : 0.5 - w / 2 / vs.w; const v = o.pos[0] === 'b' ? 1 - m / vs.h : (m + o.size) / vs.h; const p = PD.mapPt(u, v, pg); pg.drawText(txt, { x: p.x, y: p.y, size: o.size, font, color: PD.hexRgb(o.color), rotate: degrees(p.r) }); }
         else { const xy = stampXY(o.pos, pg, w, o.size, m); pg.drawText(txt, { ...xy, size: o.size, font, color: PD.hexRgb(o.color) }); } });
@@ -262,7 +266,8 @@ PD.tool({ id: 'watermark', cat: 'edit', icon: 'WM', name: 'Watermark', desc: 'St
     if (o.kind === 'text' && !(o.text || '').trim()) throw new Error('Enter watermark text.');
     const out = [];
     for (const f of files) {
-      const d = await PD.loadPdf(f); const font = await d.embedFont(o.bold ? StandardFonts.HelveticaBold : StandardFonts.Helvetica); let img = null;
+      const d = await PD.loadPdf(f); const useUni = o.kind !== 'image' && PD.needsUnicode(o.text);
+      const font = useUni ? await PD.unicodeFont(d, !!o.bold) : await d.embedFont(o.bold ? StandardFonts.HelveticaBold : StandardFonts.Helvetica); let img = null;
       if (o.kind === 'image') { let b = await PD.readBytes(o.img); img = /png/i.test(o.img.type) ? await d.embedPng(b) : await d.embedJpg(b).catch(async () => d.embedPng(await PD.toPngBytes(o.img))); }
       const n = d.getPageCount(); const list = (o.pages || '').trim() ? PD.expandRanges(o.pages, n) : null; const txt = img ? '' : PD.safeText(font, o.text);
       d.getPages().forEach((pg, i) => {

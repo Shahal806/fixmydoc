@@ -14,3 +14,5 @@ These libraries are shipped unmodified in `vendor/`. Each keeps its own licence.
 | [JSZip](https://github.com/Stuk/jszip) 3.10 | ZIP, PPTX and DOCX packaging | MIT (dual MIT / GPL-3.0, used under MIT) |
 | [marked](https://github.com/markedjs/marked) | Markdown | MIT |
 | [js-yaml](https://github.com/nodeca/js-yaml) | YAML | MIT |
+| [@cantoo/fontkit](https://github.com/cantoo-scribe/fontkit) 2.0.12 | Custom TrueType/OpenType font embedding & subsetting | MIT |
+| [DejaVu Fonts](https://dejavu-fonts.github.io/) (DejaVu Sans) | Unicode & Arabic PDF font embedding | Bitstream Vera / Arev / Public Domain |

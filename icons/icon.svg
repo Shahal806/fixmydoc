@@ -1,1 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#17191c"/><path d="M150 104h160l72 72v232H150z" fill="#f3f1ec"/><path d="M310 104v72h72" fill="#d9d5cc"/><rect x="190" y="236" width="140" height="28" rx="14" fill="#1f4fe0"/><rect x="190" y="290" width="96" height="28" rx="14" fill="#1f4fe0"/><rect x="190" y="180" width="80" height="22" rx="11" fill="#e2553c"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="116" fill="#2563eb"/>
+  <path d="M148 96h148l76 76v244a20 20 0 0 1-20 20H148a20 20 0 0 1-20-20V116a20 20 0 0 1 20-20z" fill="#ffffff"/>
+  <path d="M296 96v60a16 16 0 0 0 16 16h60z" fill="#dbeafe"/>
+  <rect x="172" y="206" width="144" height="22" rx="11" fill="#0f172a"/>
+  <rect x="172" y="254" width="112" height="20" rx="10" fill="#64748b"/>
+  <rect x="172" y="300" width="84" height="20" rx="10" fill="#94a3b8"/>
+  <circle cx="352" cy="356" r="68" fill="#16a34a" stroke="#ffffff" stroke-width="18"/>
+  <path d="M322 356l20 20 42-44" fill="none" stroke="#ffffff" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

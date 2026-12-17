@@ -43,7 +43,7 @@ const flowRun = (getBlocks, suffix = '') => async (files, o, ctx) => {
 PD.docxToHtml = async f => { await PD.loadScript('vendor/mammoth.browser.min.js'); const r = await mammoth.convertToHtml({ arrayBuffer: await f.arrayBuffer() }, { convertImage: mammoth.images.imgElement(img => img.read('base64').then(b => ({ src: 'data:' + img.contentType + ';base64,' + b }))) }); return r.value; };
 
 PD.tool({ id: 'word2pdf', cat: 'to', icon: 'DOC', name: 'Word to PDF', desc: 'Convert DOCX documents — headings, lists, tables, images and styles.', multiple: true, accept: '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document', action: 'Convert to PDF', dropLabel: 'Choose Word files (.docx)', keywords: 'docx word document office convert',
-  options: [...pageOpts(), { type: 'num', id: 'fs', label: 'Body text size (pt)', value: 11, min: 8, max: 16 }, { type: 'note', text: 'Old .doc files: open and re-save them as .docx first. Characters outside Western European fonts show as “?”.' }],
+  options: [...pageOpts(), { type: 'num', id: 'fs', label: 'Body text size (pt)', value: 11, min: 8, max: 16 }, { type: 'notice', kind: 'info', text: 'Full UTF-8 & Arabic Unicode text is supported automatically. Legacy .doc files should be re-saved as .docx first.' }],
   run: flowRun(async f => PD.htmlToBlocks(await PD.docxToHtml(f))) });
 
 PD.sheetRows = async f => { await PD.loadScript('vendor/xlsx.full.min.js'); const wb = XLSX.read(await f.arrayBuffer(), { type: 'array', cellDates: true }); return wb.SheetNames.map(n => ({ name: n, rows: XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' }).filter(r => r.some(c => String(c).trim() !== '')) })); };
@@ -90,7 +90,10 @@ PD.pptxToPdf = async (f, ctx) => {
   const sz = q(pres, 'p', 'sldSz')[0]; const EW = +(sz && sz.getAttribute('cx')) || 12192000, EH = +(sz && sz.getAttribute('cy')) || 6858000;
   const W = 720, H = W * EH / EW, k = W / EW;
   const ids = q(pres, 'p', 'sldId').map(s => prel[s.getAttributeNS(NS.r, 'id')]).filter(Boolean);
-  const doc = await PDFDocument.create(); const fr = await doc.embedFont(StandardFonts.Helvetica), fb = await doc.embedFont(StandardFonts.HelveticaBold);
+  const doc = await PDFDocument.create();
+  let fr = await doc.embedFont(StandardFonts.Helvetica), fb = await doc.embedFont(StandardFonts.HelveticaBold);
+  let uniReady = false;
+  const ensureUni = async () => { if (!uniReady) { const u = await PD.ensureUnicodeFonts(doc); fr = u.r; fb = u.b; uniReady = true; } };
   for (let si = 0; si < ids.length; si++) {
     ctx && ctx.progress(si / ids.length, `Slide ${si + 1} of ${ids.length}`);
     const sx = xml(await zip.file(ids[si]).async('string')); const rel = await relsOf(zip, ids[si]);
@@ -111,11 +114,12 @@ PD.pptxToPdf = async (f, ctx) => {
       const b = box || { x: 40, y: 40, w: W - 80, h: autoY - 40 };
       let y = (box ? b.y + b.h : autoY) - 6;
       for (const p of paras) {
+        if (PD.needsUnicode(p.t)) await ensureUni();
         const size = Math.max(7, (p.size || (isTitle ? 32 : 18)) * (W / 960) * 1.33 * 0.75); const font = isTitle || p.bold ? fb : fr;
         const indent = !isTitle && type !== 'ctrTitle' && type !== 'subTitle' && ph ? 14 + p.lvl * 18 : 0;
         const words = PD.safeText(font, p.t).split(/\s+/); let line = ''; const lines = [];
         for (const w of words) { const t2 = line ? line + ' ' + w : w; if (font.widthOfTextAtSize(t2, size) > b.w - indent - 8 && line) { lines.push(line); line = w; } else line = t2; } lines.push(line);
-        lines.forEach((ln, i) => { y -= size * 1.2; if (y < 4) return; if (i === 0 && indent) page.drawText('•', { x: b.x + 4 + p.lvl * 18, y, size, font: fr, color: rgb(0.2, 0.2, 0.25) }); page.drawText(ln, { x: b.x + 4 + indent, y, size, font, color: rgb(0.1, 0.1, 0.12) }); });
+        lines.forEach((ln, i) => { y -= size * 1.2; if (y < 4) return; if (i === 0 && indent) page.drawText('•', { x: b.x + 4 + p.lvl * 18, y, size, font: fr, color: rgb(0.2, 0.2, 0.25) }); PD.drawSmartText(page, ln, { x: b.x + 4 + indent, y, size, font, color: rgb(0.1, 0.1, 0.12) }); });
         y -= size * 0.35;
       }
       if (!box) autoY = y;
