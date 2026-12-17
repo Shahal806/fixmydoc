@@ -1,61 +1,86 @@
-# Docvana
+# FixMyDoc
 
-Docvana is a set of document tools that runs entirely in your browser. You can merge, split, compress, convert, edit, sign, protect and OCR PDFs, and also write and convert Word, Excel, Markdown, JSON, YAML, XML and CSV files. Nothing is uploaded. The files stay on your computer or phone, and the core app is cached for offline use after the first visit. OCR and other features that load extra files on demand need a first online use.
+**FixMyDoc** is a private, offline-ready PDF and document studio that runs entirely in your browser. Merge, split, compress, edit, sign, redact, protect, OCR, and convert PDFs, Word, Excel, PowerPoint, Markdown, JSON, YAML, XML, and CSV files — with zero server uploads, no accounts, and full UTF-8 & Arabic PDF export.
 
-**Use it here:** https://shahal806.github.io/pdf-desk/
+**Live Studio:** https://shahal806.github.io/fixmydoc/
 
-I built it because I deal with documents all day and I didn't want to send them to someone else's server just to merge two files or fix a typo in a scan.
+---
 
-## What it can do
+## Standalone Tool Directory
 
-**Create and edit**
-- Document editor: write or open .docx, .md, .html or .txt and save as Word, PDF, Markdown, HTML or text. Templates for a letter, meeting notes, an invoice and a CV.
-- Spreadsheet editor: open or create .xlsx, .csv or .ods. Formulas (SUM, AVERAGE, MIN, MAX, COUNT, IF, ROUND and more) work as you type and are kept when you save to Excel.
-- Markdown editor with live preview.
-- Code and data editor for JSON, YAML, XML, CSV, HTML and config files: validate with the exact line and column of an error, format, minify, sort keys, tree view.
-- Document converter (Word, PDF, Markdown, HTML, text in any direction) and data converter (JSON, CSV, TSV, Excel, YAML, XML, Markdown and HTML tables).
+Every tool opens directly via its URL hash (or instantly via `Ctrl+K` / `Cmd+K` Quick Switcher):
 
-**Organize:** merge, split (ranges, every page, every N pages, by file size), visual page organizer (drag, rotate, delete, duplicate, insert blank pages or another PDF), remove pages, extract pages, rotate, pages per sheet.
+| Category | Standalone Tool | Direct Hash | What It Does |
+| --- | --- | --- | --- |
+| **Organize** | Merge PDF | `#merge` | Combine multiple PDFs with drag-and-drop & A→Z/Z→A ordering |
+| **Organize** | Split PDF | `#split` | Split by custom ranges, every page, every N pages, or max file size |
+| **Organize** | Organize Pages | `#organize` | Visual thumbnail grid: reorder, rotate, delete, duplicate, insert blank/PDF |
+| **Organize** | Remove / Extract / Rotate / N-up | `#remove-pages`, `#extract-pages`, `#rotate`, `#nup` | Drop or pull pages, batch rotate, or lay out 2/4/6/9 pages per sheet |
+| **Optimize** | Compress PDF | `#compress` | Lossless object repack (keeps selectable text) or Balanced/Strong raster |
+| **Optimize** | Repair / Grayscale / PDF/A | `#repair`, `#grayscale`, `#pdfa` | Rebuild broken PDFs, convert to B&W for print, or add PDF/A-1b/2b/3b structure |
+| **Edit & Sign** | Edit PDF | `#edit` (`#editor`) | Add text (Latin + UTF-8/Arabic), highlights, shapes, pen ink, images, white-out |
+| **Edit & Sign** | Sign PDF | `#sign` | Draw, type, or upload a signature and stamp across one or all pages |
+| **Edit & Sign** | Redact PDF | `#redact` | Permanently black out & flatten areas/regex/emails/phones so text cannot be recovered |
+| **Edit & Sign** | Crop / Numbers / Watermark / Forms / Metadata | `#crop`, `#page-numbers`, `#watermark`, `#forms`, `#metadata` | Trim margins, stamp headers/watermarks, fill & flatten AcroForms, edit properties |
+| **Security** | Protect & Unlock PDF | `#protect`, `#unlock` | AES-256 / AES-128 password encryption and permission/password removal |
+| **Security** | Flatten & Privacy Clean-up | `#flatten`, `#clean` | Lock forms/annotations permanently or strip author, XMP, scripts, and attachments |
+| **Smart Tools** | PDF OCR (Offline) | `#ocr` | Make scans & photos searchable in English, Arabic, or English + Arabic offline |
+| **Smart Tools** | Scan Studio | `#scan` | Crop, rotate, enhance/B&W clean phone photos of paper, with optional OCR |
+| **Smart Tools** | Compare / Summary / Search | `#compare`, `#summary`, `#search` | Word-level redline diff, extractive summary & stats, multi-file regex search |
+| **Create & Edit** | Word / Document Editor | `#doc-editor` (`#word`) | Rich editor with templates (letter, notes, invoice, CV); export DOCX, PDF, MD, HTML, TXT |
+| **Create & Edit** | Spreadsheet Editor | `#sheet-editor` (`#excel`) | Live formulas (`SUM`, `AVERAGE`, `IF`, `ROUND`, etc.); open/save XLSX, CSV, ODS, PDF, JSON |
+| **Create & Edit** | Markdown Editor | `#md-editor` (`#markdown`) | Split-pane Markdown editor with live sanitized preview; export MD, PDF, DOCX, HTML |
+| **Create & Edit** | Code & Data Validator | `#code-editor` (`#code`) | Real-time JSON/YAML/XML/CSV validation with line/column errors, format, minify, sort, tree view |
+| **Create & Edit** | Document & Data Converters | `#doc-convert`, `#data-convert` | Batch convert DOCX/PDF/MD/HTML/TXT and JSON/CSV/TSV/XLSX/YAML/XML/tables |
+| **Convert To/From PDF** | Office, Images, Web & Text | `#img2pdf`, `#word2pdf`, `#excel2pdf`, `#ppt2pdf`, `#md2pdf`, `#html2pdf`, `#pdf2img`, `#pdf2word`, `#pdf2excel`, `#pdf2ppt`, `#pdf2text`, `#pdf2md`, `#extract-images` | Full two-way conversion locally in the browser |
+| **Workflows** | Batch Workflows | `#workflow` (`#batch`) | Chain steps (clean → number → watermark → compress → protect) across batches of PDFs |
 
-**Optimize:** compress (lossless or image-based), repair damaged files, grayscale, PDF/A.
+---
 
-**Convert to PDF:** images, Word, Excel/CSV, PowerPoint, Markdown/text, HTML.
-**Convert from PDF:** images (JPG, PNG, WebP), Word, Excel, PowerPoint, text, Markdown, and extracting the embedded images.
+## Privacy, Offline & Keyboard Shortcuts
 
-**Edit and sign:** write text, boxes, highlights, freehand and images on pages, white-out, sign (draw, type or upload), redact (the content under the box is destroyed, not hidden), crop, page numbers and headers, watermarks, fill and flatten forms, edit properties.
+- **Zero uploads:** Every operation runs inside your browser tab using locally vendored libraries.
+- **Offline-ready:** After the first visit, the service worker caches the app shell, tools, and Unicode PDF fonts so hard reloads, navigation, and file processing work with zero network requests. OCR models (`eng` and `ara`) are bundled locally and cached on use.
+- **Browser-saved drafts:** Document, Spreadsheet, Markdown, Code, and Workflow drafts save automatically in `localStorage` on your device only. Export your files before clearing browser storage.
+- **Quick switcher:** Press `Ctrl+K` (or `Cmd+K` on macOS) anywhere to jump directly to any standalone tool.
 
-**Security:** password protection with AES-256, unlock, flatten, and a privacy clean-up that strips author data, hidden XMP, scripts and attachments.
+---
 
-**Smart tools:** OCR in English and Arabic (offline after the first online use), scan studio (crop, rotate and clean up phone photos of paper, then OCR), compare two versions word by word, summary and stats, search across many files.
+## Running Locally
 
-**Workflows:** chain steps such as clean-up, page numbers, watermark, compress and password, then run them on a whole batch of PDFs.
+FixMyDoc is a zero-build static web app. Start the local server:
 
-## Running it locally
-
-There is no build step. Any static file server works:
-
-```
+```bash
 node tests/serve.js 8080
 ```
 
-Then open http://localhost:8080.
+Then open [http://localhost:8080](http://localhost:8080).
 
-## Tests
+---
 
-35 end-to-end tests drive the real interface in Chromium and check the files that come out: page counts, extracted text, rotation, encryption, form values, spreadsheet formulas, OCR results and so on. The test files are generated fresh on each run.
+## Automated Playwright Verification
 
-```
+FixMyDoc includes 35 core end-to-end tests (`tests/hub.spec.js`) plus a multi-environment verification matrix (`tests/matrix.spec.js`) covering Desktop (1920×1080, 1366×768), Mobile & Tablet touch viewports (390×844, 360×800, 768×1024), Chromium/WebKit/Firefox engines, 100% Offline mode, Slow 3G throttling, Arabic/UTF-8 PDF export, corrupted file handling, and rapid hash switching.
+
+```bash
 npm install
-npx playwright install chromium
-npx playwright test
+npx playwright install chromium webkit firefox
+npm test
+npm run test:matrix
 ```
 
-## Limits worth knowing
+---
 
-- Generated PDFs (from Word, Markdown, HTML and so on) use the standard PDF fonts, so characters outside Western European scripts show as "?". OCR does read Arabic.
-- Word and PowerPoint conversion keeps text, headings, lists, tables and pictures. Complex layouts, charts and SmartArt are not reproduced exactly.
-- PDF/A conversion adds the archival structure. Run strict archives through a validator such as veraPDF.
+## Honest Limits
+
+- **Complex Office layouts:** Word and PowerPoint conversion preserves headings, paragraphs, lists, tables, images, and basic slide positioning. Complex multi-column layouts, embedded charts, macros, and SmartArt are not reproduced identically.
+- **Arabic & UTF-8 PDFs:** Generated PDFs automatically embed subsetted DejaVu Sans Unicode fonts for Latin, Extended Latin, Arabic, Cyrillic, Greek, and common symbols without `"?"` placeholders. Very complex right-to-left nested punctuation or CJK scripts may require a dedicated desktop typesetter.
+- **Irreversible redaction:** Redact PDF permanently rasterizes pages containing redaction boxes so text underneath cannot be extracted; keep a backup of your original file.
+- **PDF/A validation:** PDF/A conversion adds archival metadata, output intent, and document IDs; validate strict institutional archives with veraPDF.
+- **Browser memory:** Very large PDFs (100+ high-resolution pages) depend on available browser tab RAM.
+
+---
 
 ## Licence
 
-MIT. See [LICENSE](LICENSE). The libraries in `vendor/` keep their own licences, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT. See [LICENSE](LICENSE). Bundled libraries and fonts in `vendor/` keep their own licences listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

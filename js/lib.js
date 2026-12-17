@@ -1,4 +1,4 @@
-/* Docvana — PDF engine helpers: load, render, text, ranges, flow layout */
+/* FixMyDoc — PDF engine helpers: load, render, text, ranges, Unicode/Arabic flow layout */
 'use strict';
 (() => {
 const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib;
@@ -6,10 +6,13 @@ PD.L = PDFLib;
 
 PD.readBytes = async f => f instanceof Uint8Array ? f : new Uint8Array(f instanceof ArrayBuffer ? f : await f.arrayBuffer());
 
-/* Load with pdf-lib. Handles encrypted files: empty user password works silently, otherwise asks for Unlock. */
+/* Load with pdf-lib. Handles encrypted files cleanly and returns helpful errors for corrupted files. */
 PD.loadPdf = async (src, { password } = {}) => {
   const bytes = await PD.readBytes(src);
   const name = src && src.name ? src.name : 'This file';
+  if (!bytes || bytes.length < 8) {
+    throw new Error(`${name} is empty or not a valid PDF file.`);
+  }
   if (password != null) {
     try { return await PDFDocument.load(bytes, { password, updateMetadata: false }); }
     catch (e) { throw new Error(/password/i.test(e.message) ? 'Wrong password.' : `${name} could not be opened: ${e.message}`); }
@@ -38,7 +41,9 @@ PD.closePdf = async doc => {
   if (task) { pdfLoadingTasks.delete(doc); await task.destroy(); }
 };
 PD.pjs = async (src, password) => {
-  const lib = await PD.pdfjs(); const data = (await PD.readBytes(src)).slice();
+  const lib = await PD.pdfjs();
+  const data = (await PD.readBytes(src)).slice();
+  if (!data || data.length < 8) throw new Error('This file is empty or could not be read as a PDF.');
   const task = lib.getDocument({
     data, password, isEvalSupported: false,
     standardFontDataUrl: new URL('vendor/pdfjs/standard_fonts/', document.baseURI).href,
@@ -47,13 +52,23 @@ PD.pjs = async (src, password) => {
     wasmUrl: new URL('vendor/pdfjs/wasm/', document.baseURI).href,
   });
   try { const doc = await task.promise; pdfLoadingTasks.set(doc, task); return doc; }
-  catch (e) { await task.destroy().catch(() => {}); if (e && e.name === 'PasswordException') { const x = new Error(password ? 'Wrong password.' : 'This PDF is password-protected. Open it with Unlock PDF first.'); x.code = 'locked'; throw x; } throw new Error('This file could not be read as a PDF. Try Repair PDF.'); }
+  catch (e) {
+    await task.destroy().catch(() => {});
+    if (e && e.name === 'PasswordException') {
+      const x = new Error(password ? 'Wrong password.' : 'This PDF is password-protected. Open it with Unlock PDF first.');
+      x.code = 'locked';
+      throw x;
+    }
+    throw new Error('This file could not be read as a PDF. Try Repair PDF.');
+  }
 };
+
 PD.renderPage = async (page, scale = 1, rotation) => {
   const vp = page.getViewport({ scale, rotation: rotation ?? page.rotate });
   const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(vp.width)); c.height = Math.max(1, Math.round(vp.height));
   const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-  await page.render({ canvas: c, canvasContext: ctx, viewport: vp }).promise; return c;
+  await page.render({ canvas: c, canvasContext: ctx, viewport: vp }).promise;
+  return c;
 };
 PD.renderToWidth = async (page, w) => { const vp = page.getViewport({ scale: 1 }); return PD.renderPage(page, w / vp.width); };
 PD.canvasBlob = (c, type = 'image/png', q = 0.92) => new Promise(r => c.toBlob(r, type, q));
@@ -112,27 +127,119 @@ PD.expandRanges = (s, n) => { const set = []; for (const [a, b] of PD.parseRange
 /* copy selected pages (1-based, in order) into a new doc */
 PD.pickPages = async (src, list) => { const o = await PDFDocument.create(); const ps = await o.copyPages(src, list.map(i => i - 1)); ps.forEach(p => o.addPage(p)); return o; };
 
-/* fonts that can't encode a char get a fallback */
+/* ---------- Unicode / Arabic font support (offline, subsetted, zero '?' for Arabic & UTF-8) ---------- */
+const RTL_RE = /[\u0590-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const NON_WINANSI_RE = /[^\x09\x0A\x0D\x20-\x7E\xA0-\xFF\u2013\u2014\u2018\u2019\u201C\u201D\u2022\u2026]/;
+PD.needsUnicode = s => NON_WINANSI_RE.test(String(s || ''));
+PD.hasRtl = s => RTL_RE.test(String(s || ''));
+
+const fontBytesCache = {};
+const loadFontBytes = name => fontBytesCache[name] || (fontBytesCache[name] = fetch(new URL('vendor/fonts/' + name, document.baseURI).href)
+  .then(r => { if (!r.ok) throw new Error('Font asset unavailable: ' + name); return r.arrayBuffer(); })
+  .then(b => new Uint8Array(b))
+  .catch(err => { delete fontBytesCache[name]; throw err; }));
+
+const docUnicodeCache = new WeakMap();
+PD.ensureUnicodeFonts = async doc => {
+  if (docUnicodeCache.has(doc)) return docUnicodeCache.get(doc);
+  await PD.loadScript('vendor/fontkit.umd.min.js');
+  const fk = (window.fontkit && window.fontkit.default) || window.fontkit;
+  if (!fk || typeof fk.create !== 'function') throw new Error('Unicode font engine failed to initialize.');
+  doc.registerFontkit(fk);
+  const [regBytes, boldBytes] = await Promise.all([loadFontBytes('DejaVuSans.ttf'), loadFontBytes('DejaVuSans-Bold.ttf')]);
+  const r = await doc.embedFont(regBytes, { subset: true });
+  const b = await doc.embedFont(boldBytes, { subset: true });
+  r.__unicode = true;
+  b.__unicode = true;
+  const pack = { r, b, i: r, bi: b, mono: r };
+  docUnicodeCache.set(doc, pack);
+  return pack;
+};
+
+PD.unicodeFont = async (doc, bold = false) => {
+  const pack = await PD.ensureUnicodeFonts(doc);
+  return bold ? pack.b : pack.r;
+};
+
+/* Split mixed LTR/RTL text into directional runs so fontkit shapes Arabic RTL without reversing neighbouring English runs */
+PD.splitBidiRuns = text => {
+  const s = String(text || '');
+  if (!RTL_RE.test(s)) return [{ text: s, rtl: false }];
+  const tokens = s.match(/[\u0590-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+(?:\s+[\u0590-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+)*|[^\u0590-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]+/g) || [s];
+  return tokens.map(t => ({ text: t, rtl: RTL_RE.test(t) }));
+};
+
+/* Draw text cleanly with bidi segmentation when Unicode/Arabic characters are present */
+PD.drawSmartText = (page, text, opts) => {
+  const { font, size, x, y, color, opacity, rotate } = opts;
+  const clean = PD.safeText(font, text);
+  if (!font.__unicode || !RTL_RE.test(clean) || rotate) {
+    page.drawText(clean, { x, y, size, font, color, opacity, rotate });
+    return;
+  }
+  const segs = PD.splitBidiRuns(clean);
+  const rtlBase = segs.length > 0 && segs[0].rtl;
+  const ordered = rtlBase ? [...segs].reverse() : segs;
+  let cx = x;
+  for (const seg of ordered) {
+    if (!seg.text) continue;
+    page.drawText(seg.text, { x: cx, y, size, font, color, opacity });
+    cx += font.widthOfTextAtSize(seg.text, size);
+  }
+};
+
+/* Normalize typography punctuation for StandardFonts; preserve all Unicode glyphs for embedded Unicode fonts */
 PD.safeText = (font, s) => {
-  s = String(s).replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...').replace(/ /g, ' ').replace(/\t/g, '    ').replace(/[​-‍﻿]/g, '');
+  s = String(s).replace(/\u00A0/g, ' ').replace(/\t/g, '    ').replace(/[\u200B-\u200D\uFEFF]/g, '');
+  if (!font.__unicode) {
+    s = s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/…/g, '...');
+  }
   const cache = font.__ok || (font.__ok = new Map());
   let out = '';
-  for (const ch of s) { let ok = cache.get(ch); if (ok === undefined) { try { font.encodeText(ch); ok = true; } catch (e) { ok = false; } cache.set(ch, ok); } out += ok ? ch : '?'; }
+  for (const ch of s) {
+    let ok = cache.get(ch);
+    if (ok === undefined) {
+      try { font.encodeText(ch); ok = true; } catch (e) { ok = false; }
+      cache.set(ch, ok);
+    }
+    out += ok ? ch : '?';
+  }
   return out;
 };
+
 PD.hexRgb = h => { const m = /^#?([0-9a-f]{6})$/i.exec(h || '') || [, '000000']; const n = parseInt(m[1], 16); return rgb((n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255); };
 PD.SIZES = { a4: [595.28, 841.89], letter: [612, 792], legal: [612, 1008], a3: [841.89, 1190.55], a5: [419.53, 595.28] };
 
+function blocksNeedUnicode(bl) {
+  for (const b of bl || []) {
+    if (b.runs && b.runs.some(r => PD.needsUnicode(r.text))) return true;
+    if (b.text && PD.needsUnicode(b.text)) return true;
+    if (b.rows && b.rows.some(r => r.some(c => PD.needsUnicode(c)))) return true;
+  }
+  return false;
+}
+
 /* ---------- flow layout: blocks -> PDF ---------- */
 PD.Flow = class {
-  constructor(doc, { size = 'a4', landscape = false, margin = 54, base = 11 } = {}) {
+  constructor(doc, { size = 'a4', landscape = false, margin = 54, base = 11, unicode = false } = {}) {
     this.doc = doc; let [w, h] = PD.SIZES[size] || PD.SIZES.a4; if (landscape) [w, h] = [h, w];
-    this.W = w; this.H = h; this.m = margin; this.base = base; this.page = null; this.y = 0;
+    this.W = w; this.H = h; this.m = margin; this.base = base; this.unicode = unicode; this.page = null; this.y = 0;
   }
   async init() {
     const d = this.doc;
-    this.f = { r: await d.embedFont(StandardFonts.Helvetica), b: await d.embedFont(StandardFonts.HelveticaBold), i: await d.embedFont(StandardFonts.HelveticaOblique), bi: await d.embedFont(StandardFonts.HelveticaBoldOblique), mono: await d.embedFont(StandardFonts.Courier) };
-    this.newPage(); return this;
+    if (this.unicode) {
+      this.f = await PD.ensureUnicodeFonts(d);
+    } else {
+      this.f = {
+        r: await d.embedFont(StandardFonts.Helvetica),
+        b: await d.embedFont(StandardFonts.HelveticaBold),
+        i: await d.embedFont(StandardFonts.HelveticaOblique),
+        bi: await d.embedFont(StandardFonts.HelveticaBoldOblique),
+        mono: await d.embedFont(StandardFonts.Courier)
+      };
+    }
+    this.newPage();
+    return this;
   }
   newPage() { this.page = this.doc.addPage([this.W, this.H]); this.y = this.H - this.m; }
   need(h) { if (this.y - h < this.m) this.newPage(); }
@@ -141,7 +248,20 @@ PD.Flow = class {
   text(runs, { size = this.base, indent = 0, bullet = null, color, gap = 0.45, align = 'left', lead = 1.35 } = {}) {
     const maxW = this.W - this.m * 2 - indent;
     const words = [];
-    for (const r of runs) { const f = this.font(r); const t = PD.safeText(f, r.text); const parts = t.split(/(\s+|\n)/); for (const p of parts) { if (p === '') continue; if (p === '\n') { words.push({ br: true }); continue; } words.push({ t: p, f, r, sp: /^\s+$/.test(p) }); } }
+    const joinedText = runs.map(r => r.text || '').join('');
+    const autoRtl = this.unicode && align === 'left' && RTL_RE.test(joinedText.trim().slice(0, 1));
+    const effAlign = autoRtl ? 'right' : align;
+
+    for (const r of runs) {
+      const f = this.font(r);
+      const t = PD.safeText(f, r.text);
+      const parts = t.split(/(\s+|\n)/);
+      for (const p of parts) {
+        if (p === '') continue;
+        if (p === '\n') { words.push({ br: true }); continue; }
+        words.push({ t: p, f, r, sp: /^\s+$/.test(p) });
+      }
+    }
     const lines = []; let line = [], w = 0;
     const push = () => { while (line.length && line[line.length - 1].sp) line.pop(); lines.push(line); line = []; w = 0; };
     for (const wd of words) {
@@ -151,32 +271,48 @@ PD.Flow = class {
       if (w + ww > maxW && line.length && !wd.sp) {
         push();
       }
-      if (ww > maxW && !wd.sp) { /* hard-break very long words */
+      if (ww > maxW && !wd.sp) {
         let chunk = '';
-        for (const ch of wd.t) { if (wd.f.widthOfTextAtSize(chunk + ch, size) > maxW) { line.push({ ...wd, t: chunk, w: wd.f.widthOfTextAtSize(chunk, size) }); push(); chunk = ''; } chunk += ch; }
+        for (const ch of wd.t) {
+          if (wd.f.widthOfTextAtSize(chunk + ch, size) > maxW) {
+            line.push({ ...wd, t: chunk, w: wd.f.widthOfTextAtSize(chunk, size) });
+            push();
+            chunk = '';
+          }
+          chunk += ch;
+        }
         wd.t = chunk;
       }
       const w2 = wd.f.widthOfTextAtSize(wd.sp ? ' ' : wd.t, size);
-      line.push({ ...wd, t: wd.sp ? ' ' : wd.t, w: w2 }); w += w2;
+      line.push({ ...wd, t: wd.sp ? ' ' : wd.t, w: w2 });
+      w += w2;
     }
     if (line.length) push();
     const lh = size * lead;
     lines.forEach((ln, idx) => {
       this.need(lh);
       const lw = ln.reduce((a, b) => a + b.w, 0);
-      let x = this.m + indent + (align === 'center' ? (maxW - lw) / 2 : align === 'right' ? maxW - lw : 0);
+      let x = this.m + indent + (effAlign === 'center' ? (maxW - lw) / 2 : effAlign === 'right' ? maxW - lw : 0);
       const yb = this.y - size;
-      if (idx === 0 && bullet) this.page.drawText(PD.safeText(this.f.r, bullet), { x: this.m + indent - this.f.r.widthOfTextAtSize(bullet, size) - 6, y: yb, size, font: this.f.r, color: color || rgb(0.1, 0.1, 0.12) });
-      /* group neighbouring words of the same style into one text run, so copied text reads naturally */
+      if (idx === 0 && bullet) {
+        this.page.drawText(PD.safeText(this.f.r, bullet), { x: this.m + indent - this.f.r.widthOfTextAtSize(bullet, size) - 6, y: yb, size, font: this.f.r, color: color || rgb(0.06, 0.09, 0.16) });
+      }
       const key = s => s.sp ? null : [s.f.name, s.r.link || '', s.r.color || '', !!s.r.code, !!s.r.u, !!s.r.s].join('|');
       const groups = [];
-      for (const s of ln) { const g = groups[groups.length - 1]; const k = key(s); if (g && (s.sp ? true : g.k === k)) { g.t += s.t; g.w += s.w; if (!s.sp) g.k = k; } else groups.push({ k: k || (g && g.k), t: s.t, w: s.w, s }); }
+      for (const s of ln) {
+        const g = groups[groups.length - 1];
+        const k = key(s);
+        if (g && (s.sp ? true : g.k === k)) { g.t += s.t; g.w += s.w; if (!s.sp) g.k = k; }
+        else groups.push({ k: k || (g && g.k), t: s.t, w: s.w, s });
+      }
       for (const g of groups) {
-        const s = g.s; const t = g.t.replace(/\s+$/, ''); const tw = t === g.t ? g.w : s.f.widthOfTextAtSize(t, size);
+        const s = g.s;
+        const t = g.t.replace(/\s+$/, '');
+        const tw = t === g.t ? g.w : s.f.widthOfTextAtSize(t, size);
         if (t.trim()) {
-          const col = s.r.link ? rgb(0.12, 0.31, 0.88) : s.r.color ? PD.hexRgb(s.r.color) : color || rgb(0.1, 0.1, 0.12);
-          if (s.r.code) this.page.drawRectangle({ x: x - 1, y: yb - 2, width: tw + 2, height: size + 3, color: rgb(0.94, 0.94, 0.95) });
-          this.page.drawText(t, { x, y: yb, size, font: s.f, color: col });
+          const col = s.r.link ? rgb(0.15, 0.39, 0.92) : s.r.color ? PD.hexRgb(s.r.color) : color || rgb(0.06, 0.09, 0.16);
+          if (s.r.code) this.page.drawRectangle({ x: x - 1, y: yb - 2, width: tw + 2, height: size + 3, color: rgb(0.95, 0.96, 0.98) });
+          PD.drawSmartText(this.page, t, { x, y: yb, size, font: s.f, color: col });
           if (s.r.link || s.r.u) this.page.drawLine({ start: { x, y: yb - 1.5 }, end: { x: x + tw, y: yb - 1.5 }, thickness: 0.6, color: col });
           if (s.r.s) this.page.drawLine({ start: { x, y: yb + size * 0.3 }, end: { x: x + tw, y: yb + size * 0.3 }, thickness: 0.6, color: col });
         }
@@ -188,30 +324,41 @@ PD.Flow = class {
     this.y -= size * gap;
   }
   heading(runs, level = 1) { const size = [0, 22, 17, 14.5, 13, 12, 11][level] || 12; this.need(size * 2.4); this.y -= level <= 2 ? size * 0.5 : size * 0.3; this.text(runs.map(r => ({ ...r, b: true })), { size, gap: 0.35, lead: 1.2 }); }
-  rule() { this.need(14); this.y -= 6; this.page.drawLine({ start: { x: this.m, y: this.y }, end: { x: this.W - this.m, y: this.y }, thickness: 0.8, color: rgb(0.75, 0.75, 0.75) }); this.y -= 10; }
+  rule() { this.need(14); this.y -= 6; this.page.drawLine({ start: { x: this.m, y: this.y }, end: { x: this.W - this.m, y: this.y }, thickness: 0.8, color: rgb(0.8, 0.83, 0.88) }); this.y -= 10; }
   pre(text) { const size = this.base - 1.5; const lines = String(text).replace(/\t/g, '    ').split('\n'); for (const l of lines) this.text([{ text: l || ' ', code: true }], { size, gap: 0, lead: 1.3 }); this.y -= size * 0.6; }
   table(rows, { header = true, size = this.base - 1.5 } = {}) {
     if (!rows.length) return;
     const cols = Math.max(...rows.map(r => r.length)); const maxW = this.W - this.m * 2;
     const nat = Array(cols).fill(30);
     rows.forEach((r, ri) => r.forEach((c, i) => { const f = header && ri === 0 ? this.f.b : this.f.r; nat[i] = Math.max(nat[i], Math.min(220, f.widthOfTextAtSize(PD.safeText(f, String(c ?? '')), size) + 12)); }));
-    const tot = nat.reduce((a, b) => a + b, 0); const ws = nat.map(n => n * Math.min(1, maxW / tot) * (tot < maxW ? 1 : 1));
-    const scale = tot > maxW ? maxW / tot : 1; for (let i = 0; i < cols; i++) ws[i] = nat[i] * scale;
-    const wrap = (txt, w, f) => { const out = []; let cur = ''; const fits = s => f.widthOfTextAtSize(s, size) <= w - 8;
+    const tot = nat.reduce((a, b) => a + b, 0);
+    const scale = tot > maxW ? maxW / tot : 1;
+    const ws = nat.map(n => n * scale);
+    const wrap = (txt, w, f) => {
+      const out = []; let cur = ''; const fits = s => f.widthOfTextAtSize(s, size) <= w - 8;
       for (let word of PD.safeText(f, String(txt ?? '')).split(/\s+/)) {
-        while (word && !fits(word)) { let k = word.length - 1; while (k > 1 && !fits(word.slice(0, k))) k--; if (cur) { out.push(cur); cur = ''; } out.push(word.slice(0, k)); word = word.slice(k); }
-        const tryS = cur ? cur + ' ' + word : word; if (!fits(tryS) && cur) { out.push(cur); cur = word; } else cur = tryS; }
-      out.push(cur); return out; };
+        while (word && !fits(word)) {
+          let k = word.length - 1;
+          while (k > 1 && !fits(word.slice(0, k))) k--;
+          if (cur) { out.push(cur); cur = ''; }
+          out.push(word.slice(0, k));
+          word = word.slice(k);
+        }
+        const tryS = cur ? cur + ' ' + word : word;
+        if (!fits(tryS) && cur) { out.push(cur); cur = word; } else cur = tryS;
+      }
+      out.push(cur); return out;
+    };
     rows.forEach((r, ri) => {
       const f = header && ri === 0 ? this.f.b : this.f.r;
       const cells = Array.from({ length: cols }, (_, i) => wrap(r[i] ?? '', ws[i], f));
       const rh = Math.max(...cells.map(c => c.length)) * size * 1.3 + 6;
       this.need(rh);
       let x = this.m;
-      if (header && ri === 0) this.page.drawRectangle({ x, y: this.y - rh, width: ws.reduce((a, b) => a + b, 0), height: rh, color: rgb(0.93, 0.93, 0.92) });
+      if (header && ri === 0) this.page.drawRectangle({ x, y: this.y - rh, width: ws.reduce((a, b) => a + b, 0), height: rh, color: rgb(0.95, 0.96, 0.98) });
       cells.forEach((c, i) => {
-        this.page.drawRectangle({ x, y: this.y - rh, width: ws[i], height: rh, borderColor: rgb(0.7, 0.7, 0.7), borderWidth: 0.5 });
-        c.forEach((l, li) => this.page.drawText(l, { x: x + 4, y: this.y - 4 - size - li * size * 1.3 + 1, size, font: f, color: rgb(0.1, 0.1, 0.12) }));
+        this.page.drawRectangle({ x, y: this.y - rh, width: ws[i], height: rh, borderColor: rgb(0.78, 0.82, 0.87), borderWidth: 0.5 });
+        c.forEach((l, li) => PD.drawSmartText(this.page, l, { x: x + 4, y: this.y - 4 - size - li * size * 1.3 + 1, size, font: f, color: rgb(0.06, 0.09, 0.16) }));
         x += ws[i];
       });
       this.y -= rh;
@@ -230,7 +377,7 @@ PD.Flow = class {
       if (b.t !== 'li') olN = {};
       if (b.t === 'h') this.heading(b.runs, b.level);
       else if (b.t === 'p') this.text(b.runs, { align: b.align, size: b.size || this.base });
-      else if (b.t === 'quote') this.text(b.runs, { indent: 18, color: rgb(0.35, 0.36, 0.4) });
+      else if (b.t === 'quote') this.text(b.runs, { indent: 18, color: rgb(0.28, 0.33, 0.41) });
       else if (b.t === 'li') { const lvl = b.level || 0; olN[lvl] = (olN[lvl] || 0) + 1; this.text(b.runs, { indent: 18 + lvl * 16, bullet: b.ordered ? (olN[lvl]) + '.' : ['•', '-', '·'][lvl % 3], gap: 0.2 }); }
       else if (b.t === 'table') this.table(b.rows, { header: b.header !== false });
       else if (b.t === 'pre') this.pre(b.text);
@@ -286,7 +433,17 @@ PD.htmlToBlocks = html => {
   walk(doc.body);
   return out;
 };
-PD.blocksToPdf = async (blocks, opts = {}) => { const d = await PDFDocument.create(); const fl = await new PD.Flow(d, opts).init(); await fl.blocks(blocks); if (opts.title) d.setTitle(opts.title); d.setProducer('Docvana'); d.setCreator('Docvana'); return d; };
+
+PD.blocksToPdf = async (blocks, opts = {}) => {
+  const d = await PDFDocument.create();
+  const unicode = !!opts.unicode || blocksNeedUnicode(blocks);
+  const fl = await new PD.Flow(d, { ...opts, unicode }).init();
+  await fl.blocks(blocks);
+  if (opts.title) d.setTitle(opts.title);
+  d.setProducer('FixMyDoc');
+  d.setCreator('FixMyDoc');
+  return d;
+};
 
 /* rasterise a page to an image page (used by compress, grayscale, redact, flatten) */
 PD.rasterDoc = async (src, { scale = 1.5, type = 'image/jpeg', quality = 0.75, gray = false, password, onPage, paint } = {}) => {

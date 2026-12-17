@@ -11,7 +11,7 @@ PD.tool({ id: 'compress', cat: 'optimize', icon: 'CMP', name: 'Compress PDF', de
     for (let k = 0; k < files.length; k++) {
       const f = files[k]; before += f.size; progress(k / files.length, `Compressing ${f.name}`);
       let blob;
-      if (o.lvl === 'lossless') { const d = await PD.loadPdf(f); d.setProducer('Docvana'); blob = new Blob([await d.save({ useObjectStreams: true })], { type: 'application/pdf' }); }
+      if (o.lvl === 'lossless') { const d = await PD.loadPdf(f); d.setProducer('FixMyDoc'); blob = new Blob([await d.save({ useObjectStreams: true })], { type: 'application/pdf' }); }
       else { const d = await PD.rasterDoc(f, { scale: o.lvl === 'strong' ? 100 / 72 : 150 / 72, quality: o.lvl === 'strong' ? 0.5 : 0.7, onPage: (i, n) => progress((k + i / n) / files.length, `${f.name}: page ${i} of ${n}`) }); blob = new Blob([await d.save({ useObjectStreams: true })], { type: 'application/pdf' }); }
       const kept = blob.size >= f.size; if (kept) blob = f;
       after += blob.size;

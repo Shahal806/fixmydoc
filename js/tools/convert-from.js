@@ -71,7 +71,7 @@ PD.tool({ id: 'pdf2word', cat: 'from', icon: 'DOC', name: 'PDF to Word', desc: '
       if (o.breaks && i < st.length - 1) kids.push(new D.Paragraph({ children: [new D.PageBreak()] }));
     });
     progress(0.8, 'Writing DOCX');
-    const blob = await D.Packer.toBlob(new D.Document({ creator: 'Docvana', title: PD.base(f.name), sections: [{ children: kids }] }));
+    const blob = await D.Packer.toBlob(new D.Document({ creator: 'FixMyDoc', title: PD.base(f.name), sections: [{ children: kids }] }));
     return { name: PD.base(f.name) + '.docx', data: blob };
   } });
 

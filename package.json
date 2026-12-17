@@ -1,12 +1,14 @@
 {
-  "name": "docvana",
-  "version": "1.0.0",
+  "name": "fixmydoc",
+  "version": "2.0.0",
   "private": true,
-  "description": "Document tools that run entirely in the browser.",
+  "description": "FixMyDoc — private, offline-ready PDF and document studio that runs entirely in the browser.",
   "license": "MIT",
   "scripts": {
     "serve": "node tests/serve.js 8080",
-    "test": "node tests/vendor-versions.cjs && node tests/vendor-smoke.cjs && playwright test"
+    "test": "node tests/vendor-versions.cjs && node tests/vendor-smoke.cjs && playwright test",
+    "test:matrix": "node tests/vendor-versions.cjs && node tests/vendor-smoke.cjs && playwright test tests/hub.spec.js tests/matrix.spec.js",
+    "build:cws": "node scripts/build-cws.cjs"
   },
   "devDependencies": {
     "@cantoo/pdf-lib": "2.11.1",

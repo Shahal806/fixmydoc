@@ -3,28 +3,73 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Docvana</title>
-<meta name="description" content="Free PDF and document tools that run entirely in your browser. Merge, split, compress, convert, edit, sign, protect, OCR and more. Your files never leave your device.">
-<meta name="theme-color" content="#17191c">
+<title>FixMyDoc — Private PDF &amp; Document Studio</title>
+<meta name="description" content="Private, offline-ready PDF and document studio that runs entirely in your browser. Merge, split, compress, edit, redact, protect, OCR, and convert — your files never leave your device.">
+<meta name="theme-color" content="#2563eb">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-<meta property="og:title" content="Docvana">
-<meta property="og:description" content="PDF and document tools that run on your device. Nothing is uploaded.">
+<meta property="og:title" content="FixMyDoc — Private PDF &amp; Document Studio">
+<meta property="og:description" content="Standalone PDF and document tools that run locally on your device. Zero uploads, offline-ready, UTF-8 &amp; Arabic support.">
+<meta property="og:url" content="https://shahal806.github.io/fixmydoc/">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="#" aria-label="Docvana home">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M9 7h10l5 5v13H9z" fill="var(--bg)"/><path d="M19 7v5h5" fill="none" stroke="currentColor" stroke-width="1.6"/><rect x="12" y="16" width="9" height="2" rx="1" fill="var(--acc)"/><rect x="12" y="20" width="6" height="2" rx="1" fill="var(--acc)"/></svg>
-    Docvana
+  <a class="brand" href="#" aria-label="FixMyDoc home">
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <rect width="32" height="32" rx="8" fill="#2563eb"/>
+      <path d="M9 6.5h9.5L23 11v14.5a1.5 1.5 0 0 1-1.5 1.5H9A1.5 1.5 0 0 1 7.5 25.5V8A1.5 1.5 0 0 1 9 6.5z" fill="#ffffff"/>
+      <path d="M18.5 6.5V11H23z" fill="#dbeafe"/>
+      <rect x="10.5" y="13.5" width="9" height="1.8" rx=".9" fill="#0f172a"/>
+      <rect x="10.5" y="17" width="7" height="1.6" rx=".8" fill="#64748b"/>
+      <circle cx="22" cy="22.5" r="4.5" fill="#16a34a" stroke="#ffffff" stroke-width="1.3"/>
+      <path d="M20.1 22.5l1.3 1.3 2.6-2.7" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <span>FixMyDoc</span>
   </a>
   <span class="sp"></span>
-  <label class="search"><span aria-hidden="true">⌕</span><input id="q" type="search" placeholder="Find a tool" aria-label="Find a tool" autocomplete="off"></label>
-  <button class="ib" id="theme" aria-label="Switch light or dark">◐</button>
+  <label class="search">
+    <svg class="s-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.5 13.5L17.5 17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <input id="q" type="search" placeholder="Find a tool…" aria-label="Find a tool" autocomplete="off">
+    <button type="button" class="kbd-btn" id="cmdk-btn" aria-label="Open quick tool switcher (Ctrl+K)" title="Quick switcher (Ctrl+K)">Ctrl K</button>
+  </label>
+  <span class="status-pill" id="offline-pill" role="status" aria-live="polite" title="All processing stays on your device">
+    <i class="dot" aria-hidden="true"></i>
+    <span id="offline-label">Local studio</span>
+  </span>
 </header>
-<main id="view" tabindex="-1"></main>
-<footer>Docvana works on your device. Nothing is uploaded. · <a href="https://github.com/Shahal806/pdf-desk">Source on GitHub</a> · MIT licence</footer>
+
+<main id="view" tabindex="-1"><div class="card" style="margin-top:24px;display:grid;gap:10px;max-width:460px"><strong style="font-size:16px">Loading FixMyDoc studio…</strong><div class="prog"><i style="width:45%"></i></div><span class="small mut">Preparing on-device PDF and document tools. Nothing is uploaded.</span></div></main>
+
+<footer>
+  <div class="foot-in">
+    <span><strong>FixMyDoc</strong> — Private on-device document studio. Nothing is uploaded.</span>
+    <span class="foot-links">
+      <a href="https://shahal806.github.io/fixmydoc/">Live Studio</a> ·
+      <a href="https://github.com/Shahal806/fixmydoc">Source on GitHub</a> ·
+      MIT licence
+    </span>
+  </div>
+</footer>
+
+<div class="cmdk-backdrop hide" id="cmdk" role="dialog" aria-modal="true" aria-labelledby="cmdk-title">
+  <div class="cmdk-panel">
+    <div class="cmdk-head">
+      <svg class="s-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M13.5 13.5L17.5 17.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <input id="cmdk-q" type="search" placeholder="Jump to any tool (e.g. merge, ocr, redact, excel)…" aria-label="Quick tool switcher" autocomplete="off">
+      <button type="button" class="mini" id="cmdk-close" aria-label="Close quick switcher">Esc</button>
+    </div>
+    <h2 id="cmdk-title" class="sr-only">Quick tool switcher</h2>
+    <div class="cmdk-list" id="cmdk-list" role="listbox"></div>
+    <div class="cmdk-foot">
+      <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+      <span><kbd>↵</kbd> Open tool</span>
+      <span><kbd>Esc</kbd> Close</span>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/pdf-lib.min.js"></script>
@@ -39,6 +84,6 @@
 <script src="js/tools/smart.js"></script>
 <script src="js/tools/docs.js"></script>
 <script src="js/tools/workflow.js"></script>
-<script>PD.start()</script>
+<script src="js/boot.js"></script>
 </body>
 </html>
