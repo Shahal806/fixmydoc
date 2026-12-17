@@ -1,8 +1,8 @@
 # Docvana
 
-Docvana is a set of document tools that runs entirely in your browser. You can merge, split, compress, convert, edit, sign, protect and OCR PDFs, and also write and convert Word, Excel, Markdown, JSON, YAML, XML and CSV files. Nothing is uploaded. The files stay on your computer or phone, and the app keeps working offline after the first visit.
+Docvana is a set of document tools that runs entirely in your browser. You can merge, split, compress, convert, edit, sign, protect and OCR PDFs, and also write and convert Word, Excel, Markdown, JSON, YAML, XML and CSV files. Nothing is uploaded. The files stay on your computer or phone, and the core app is cached for offline use after the first visit. OCR and other features that load extra files on demand need a first online use.
 
-**Use it here:** https://shahal806.github.io/docvana/
+**Use it here:** https://shahal806.github.io/pdf-desk/
 
 I built it because I deal with documents all day and I didn't want to send them to someone else's server just to merge two files or fix a typo in a scan.
 
@@ -26,7 +26,7 @@ I built it because I deal with documents all day and I didn't want to send them 
 
 **Security:** password protection with AES-256, unlock, flatten, and a privacy clean-up that strips author data, hidden XMP, scripts and attachments.
 
-**Smart tools:** OCR in English and Arabic that works offline, scan studio (crop, rotate and clean up phone photos of paper, then OCR), compare two versions word by word, summary and stats, search across many files.
+**Smart tools:** OCR in English and Arabic (offline after the first online use), scan studio (crop, rotate and clean up phone photos of paper, then OCR), compare two versions word by word, summary and stats, search across many files.
 
 **Workflows:** chain steps such as clean-up, page numbers, watermark, compress and password, then run them on a whole batch of PDFs.
 
