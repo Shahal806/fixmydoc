@@ -42,7 +42,7 @@ module.exports = async () => {
   { const good = Buffer.from(await (await textPdf(['Rescued text page'])).save({ useObjectStreams: false })); const s = good.toString('latin1'); const i = s.lastIndexOf('xref'); fs.writeFileSync(path.join(OUT, 'damaged.pdf'), Buffer.from(s.slice(0, i) + 'xref\n0 garbage\ntrailer <<>>\nstartxref\n999999\n%%EOF', 'latin1')); }
 
   // images rendered by the browser
-  const b = await chromium.launch(); const pg = await b.newPage({ viewport: { width: 900, height: 300 } });
+  const b = await chromium.launch(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE } : {}); const pg = await b.newPage({ viewport: { width: 900, height: 300 } });
   await pg.setContent('<body style="margin:0;background:#fff"><div style="font:bold 64px Arial;padding:60px 40px;color:#000">INVOICE 4711 TOTAL</div></body>');
   fs.writeFileSync(path.join(OUT, 'ocr.png'), await pg.screenshot());
   await pg.setViewportSize({ width: 1200, height: 900 });

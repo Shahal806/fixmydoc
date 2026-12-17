@@ -46,7 +46,7 @@ PD.applyObjects = async (doc, objs) => {
 PD.Editor = class {
   constructor(host, { modes, onReady, sidebar = '' } = {}) { this.host = host; this.modes = modes; this.objs = []; this.undo = []; this.mode = modes[0][0]; this.pageI = 0; this.sel = null; this.style = { color: '#1f1f1f', size: 16, font: 'helv', stroke: 2, opacity: 1 }; this.onReady = onReady; this.sidebar = sidebar; }
   async open(file) {
-    this.file = file; this.pj && this.pj.destroy(); this.pj = await PD.pjs(file); this.n = this.pj.numPages; this.lib = await PD.loadPdf(file); this.pageI = 0; this.objs = []; await this.render(); this.onReady && this.onReady(this);
+    this.file = file; if (this.pj) await PD.closePdf(this.pj); this.pj = await PD.pjs(file); this.n = this.pj.numPages; this.lib = await PD.loadPdf(file); this.pageI = 0; this.objs = []; await this.render(); this.onReady && this.onReady(this);
   }
   async render() {
     const h = this.host;
@@ -124,7 +124,7 @@ PD.Editor = class {
       if (o === this.sel) { x.save(); x.strokeStyle = '#1f4fe0'; x.lineWidth = 2; x.setLineDash([6, 4]); let bx; if (o.kind === 'text') bx = [X0, Y0, this.textW(o) * W, this.textH(o) * H]; else if (o.kind === 'draw') { const us = o.pts.map(p => p[0]), vs = o.pts.map(p => p[1]); bx = [Math.min(...us) * W, Math.min(...vs) * H, (Math.max(...us) - Math.min(...us)) * W, (Math.max(...vs) - Math.min(...vs)) * H]; } else bx = [Math.min(X0, X1), Math.min(Y0, Y1), Math.abs(X1 - X0), Math.abs(Y1 - Y0)]; x.strokeRect(bx[0] - 4, bx[1] - 4, bx[2] + 8, bx[3] + 8); x.restore(); }
     }
   }
-  destroy() { this.pj && this.pj.destroy(); removeEventListener('keydown', this._key); }
+  destroy() { if (this.pj) void PD.closePdf(this.pj).catch(console.error); removeEventListener('keydown', this._key); }
 };
 
 /* shared shell for editor-based tools */
