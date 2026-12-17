@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "FixMyDoc — Private PDF & Document Studio",
+  "short_name": "FixMyDoc",
+  "version": "2.0.0",
+  "description": "Private, offline-ready PDF & document studio in your browser. Merge, split, compress, edit, redact, protect, OCR & convert locally.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_title": "Open FixMyDoc Studio",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "background": {
+    "service_worker": "extension-bg.js"
+  },
+  "permissions": [],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
+}
