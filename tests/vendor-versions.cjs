@@ -1,0 +1,10 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const vendor = name => fs.readFileSync(path.join(root, 'vendor', name), 'utf8');
+assert.match(vendor('xlsx.full.min.js'), /version=["']0\.20\.3["']/);
+assert.match(vendor('pdf.min.mjs'), /6\.5\.438/);
+assert.match(vendor('pdf.worker.min.mjs'), /6\.5\.438/);
+assert.match(fs.readFileSync(path.join(root,'js/lib.js'),'utf8'), /isEvalSupported:\s*false/);
+console.log('Pinned browser libraries and PDF evaluation guard verified');

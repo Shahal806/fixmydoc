@@ -27,24 +27,40 @@ PD.newPdf = () => PDFDocument.create();
 PD.savePdf = async (doc, name, opts = {}) => ({ name, data: new Blob([await doc.save({ useObjectStreams: opts.objectStreams !== false })], { type: 'application/pdf' }) });
 
 /* pdf.js */
-PD.pdfjs = async () => { await PD.loadScript('vendor/pdf.min.js'); pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js'; return pdfjsLib; };
+let pdfjsReady;
+PD.pdfjs = () => pdfjsReady ||= import('../vendor/pdf.min.mjs').then(lib => {
+  lib.GlobalWorkerOptions.workerSrc = new URL('vendor/pdf.worker.min.mjs', document.baseURI).href;
+  return lib;
+}).catch(error => { pdfjsReady = undefined; throw error; });
+const pdfLoadingTasks = new WeakMap();
+PD.closePdf = async doc => {
+  const task = pdfLoadingTasks.get(doc);
+  if (task) { pdfLoadingTasks.delete(doc); await task.destroy(); }
+};
 PD.pjs = async (src, password) => {
   const lib = await PD.pdfjs(); const data = (await PD.readBytes(src)).slice();
-  try { return await lib.getDocument({ data, password, isEvalSupported: false }).promise; }
-  catch (e) { if (e && e.name === 'PasswordException') { const x = new Error(password ? 'Wrong password.' : 'This PDF is password-protected. Open it with Unlock PDF first.'); x.code = 'locked'; throw x; } throw new Error('This file could not be read as a PDF. Try Repair PDF.'); }
+  const task = lib.getDocument({
+    data, password, isEvalSupported: false,
+    standardFontDataUrl: new URL('vendor/pdfjs/standard_fonts/', document.baseURI).href,
+    cMapUrl: new URL('vendor/pdfjs/cmaps/', document.baseURI).href,
+    cMapPacked: true,
+    wasmUrl: new URL('vendor/pdfjs/wasm/', document.baseURI).href,
+  });
+  try { const doc = await task.promise; pdfLoadingTasks.set(doc, task); return doc; }
+  catch (e) { await task.destroy().catch(() => {}); if (e && e.name === 'PasswordException') { const x = new Error(password ? 'Wrong password.' : 'This PDF is password-protected. Open it with Unlock PDF first.'); x.code = 'locked'; throw x; } throw new Error('This file could not be read as a PDF. Try Repair PDF.'); }
 };
 PD.renderPage = async (page, scale = 1, rotation) => {
   const vp = page.getViewport({ scale, rotation: rotation ?? page.rotate });
   const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(vp.width)); c.height = Math.max(1, Math.round(vp.height));
   const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
-  await page.render({ canvasContext: ctx, viewport: vp }).promise; return c;
+  await page.render({ canvas: c, canvasContext: ctx, viewport: vp }).promise; return c;
 };
 PD.renderToWidth = async (page, w) => { const vp = page.getViewport({ scale: 1 }); return PD.renderPage(page, w / vp.width); };
 PD.canvasBlob = (c, type = 'image/png', q = 0.92) => new Promise(r => c.toBlob(r, type, q));
 PD.thumb = async (f, h = 88) => {
   if (/^image\//.test(f.type)) { const im = new Image(); im.src = URL.createObjectURL(f); im.alt = ''; return im; }
   if (PD.ext(f.name) !== 'pdf') return null;
-  const d = await PD.pjs(f); const p = await d.getPage(1); const vp = p.getViewport({ scale: 1 }); const c = await PD.renderPage(p, h * 2 / vp.height); d.destroy(); return c;
+  const d = await PD.pjs(f); const p = await d.getPage(1); const vp = p.getViewport({ scale: 1 }); const c = await PD.renderPage(p, h * 2 / vp.height); await PD.closePdf(d); return c;
 };
 
 /* text extraction with positions */
@@ -55,7 +71,7 @@ PD.pdfTextPages = async (src, password) => {
     const items = tc.items.filter(it => it.str !== undefined).map(it => ({ str: it.str, x: it.transform[4], y: it.transform[5], w: it.width, h: Math.abs(it.transform[3]) || it.height || 10, eol: it.hasEOL }));
     pages.push({ w: vp.width, h: vp.height, items });
   }
-  d.destroy(); return pages;
+  await PD.closePdf(d); return pages;
 };
 /* group items into lines (top to bottom), each line = cells split by big x gaps */
 PD.linesOf = page => {
@@ -285,6 +301,6 @@ PD.rasterDoc = async (src, { scale = 1.5, type = 'image/jpeg', quality = 0.75, g
     const pg = out.addPage([vp1.width, vp1.height]); pg.drawImage(img, { x: 0, y: 0, width: vp1.width, height: vp1.height });
     onPage && onPage(i, pd.numPages);
   }
-  pd.destroy(); return out;
+  await PD.closePdf(pd); return out;
 };
 })();

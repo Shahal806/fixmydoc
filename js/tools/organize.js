@@ -75,7 +75,7 @@ PD.pageGrid = async (host, file, { onChange } = {}) => {
       }
       return out;
     },
-    destroy() { srcs.forEach(s => s.pj.destroy()); }
+    destroy() { srcs.forEach(s => void PD.closePdf(s.pj).catch(console.error)); }
   };
   return api;
 };
