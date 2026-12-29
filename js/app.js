@@ -1,6 +1,6 @@
 /* FixMyDoc — studio shell: registry, hash router, quick switcher (Ctrl+K), home, standalone tool frame, UI helpers */
 'use strict';
-const PD = window.PD = window.FixMyDoc = { tools: [], cats: {}, version: '2.0.0' };
+const PD = window.PD = window.FixMyDoc = { tools: [], cats: {}, version: '2.0.1' };
 
 PD.CATS = [
   ['create', 'Create & edit', 'Write, open, validate and convert documents, spreadsheets and data', 'var(--docs)'],
@@ -43,6 +43,8 @@ PD.ALIASES = {
 PD.CORE_SHORTCUTS = [
   ['merge', 'Merge PDF'],
   ['split', 'Split PDF'],
+  ['organize', 'Organize pages'],
+  ['remove-pages', 'Remove pages'],
   ['compress', 'Compress PDF'],
   ['edit', 'Edit PDF'],
   ['redact', 'Redact PDF'],
@@ -265,7 +267,7 @@ function home(v, cat) {
       <p>Standalone tools for PDFs, Word, Excel, Markdown, JSON, OCR, and scan cleanup. Every file stays on your device — zero uploads, no accounts, and clean UTF-8 &amp; Arabic PDF export.</p>
       <div class="hero-actions">
         <a class="btn pri" href="#merge">Merge PDFs</a>
-        <a class="btn" href="#edit">Edit &amp; Sign PDF</a>
+        <a class="btn" href="#edit">Edit PDF</a><a class="btn" href="#organize">Manage pages</a>
         <button type="button" class="btn" id="hero-cmdk">Switch tools (Ctrl+K)</button>
       </div>
       <div class="facts">
@@ -449,7 +451,17 @@ PD.dropzone = (el, { accept, multiple, label, hint }, onFiles) => {
   el.setAttribute('role', 'button');
   el.setAttribute('aria-label', label);
   el.innerHTML = `<span class="drop-ic" aria-hidden="true">↑</span><b>${esc(label)}</b><span class="mut">${esc(hint || 'Drag and drop files here — processed locally on your device')}</span><span class="pick">Choose file${multiple ? 's' : ''}</span>`;
-  const go = async () => { const f = await PD.pick({ accept, multiple }); if (f.length) onFiles(f); };
+  let reading = false, choosing = false;
+  const ingest = async files => {
+    if (!files.length || reading) return;
+    reading = true; const b = $('b', el), previous = b.textContent;
+    const opening = files.length === 1 ? `Opening ${files[0].name}…` : `Opening ${files.length} files…`;
+    b.textContent = opening; b.setAttribute('aria-live', 'polite'); el.setAttribute('aria-busy', 'true');
+    try { await onFiles(files); }
+    catch (e) { PD.toast(e?.message || 'Could not open the selected file.'); }
+    finally { reading = false; if (b.textContent === opening) b.textContent = previous; el.removeAttribute('aria-busy'); }
+  };
+  const go = async () => { if (reading || choosing) return; choosing = true; let f; try { f = await PD.pick({ accept, multiple }); } finally { choosing = false; } if (f?.length) await ingest(f); };
   el.onclick = go;
   el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
   el.ondragover = e => { e.preventDefault(); el.classList.add('over'); };
@@ -458,7 +470,7 @@ PD.dropzone = (el, { accept, multiple, label, hint }, onFiles) => {
     e.preventDefault();
     el.classList.remove('over');
     const f = [...(e.dataTransfer ? e.dataTransfer.files : [])];
-    if (f.length) onFiles(multiple ? f : f.slice(0, 1));
+    if (f.length && !choosing) void ingest(multiple ? f : f.slice(0, 1));
   };
 };
 
@@ -666,7 +678,8 @@ PD.start = () => {
   updateOfflinePill();
 
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker.addEventListener('controllerchange', updateOfflinePill);
+    let hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { updateOfflinePill(); if(hadController) PD.toast('Updated version available. Save any work, then reload.'); hadController = true; });
     navigator.serviceWorker.register('sw.js')
       .then(() => navigator.serviceWorker.ready)
       .then(() => updateOfflinePill())

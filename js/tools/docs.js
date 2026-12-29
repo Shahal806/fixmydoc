@@ -30,13 +30,14 @@ PD.readAsHtml = async f => {
   const e = PD.ext(f.name);
   if (e === 'docx') return PD.docxToHtml(f);
   if (e === 'md' || e === 'markdown') { await PD.loadScript('vendor/marked.min.js'); return marked.parse(await f.text()); }
-  if (e === 'html' || e === 'htm') { const d = new DOMParser().parseFromString(await f.text(), 'text/html'); d.querySelectorAll('script,style,iframe,object,embed').forEach(x => x.remove()); return d.body.innerHTML; }
+  if (e === 'html' || e === 'htm') return PD.sanitize(await f.text());
   if (e === 'pdf') { const st = await PD.convertPdfToHtml(f); return st; }
   if (['csv', 'tsv', 'xlsx', 'xls', 'ods'].includes(e)) return (await PD.sheetRows(f)).map(s => `<h2>${esc(s.name)}</h2><table>${s.rows.map((r, i) => `<tr>${r.map(c => i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</table>`).join('');
   const t = await f.text(); return t.split(/\n{2,}/).map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
 };
 PD.convertPdfToHtml = async f => { const st = await PD.pdfStructure(f); return st.map(pg => pg.paras.map(p => p.t === 'h' ? `<h${p.level}>${esc(p.text)}</h${p.level}>` : p.t === 'li' ? `<ul><li>${esc(p.text)}</li></ul>` : p.t === 'table' ? `<table>${p.rows.map((r, i) => `<tr>${r.map(c => i ? `<td>${esc(c)}</td>` : `<th>${esc(c)}</th>`).join('')}</tr>`).join('')}</table>` : `<p>${esc(p.text)}</p>`).join('')).join('<hr>'); };
 PD.exportHtml = async (html, fmt, base) => {
+  html = PD.sanitize(html);
   const bl = PD.htmlToBlocks(html);
   if (fmt === 'docx') return { name: base + '.docx', data: await PD.blocksToDocx(bl, base) };
   if (fmt === 'pdf') return PD.savePdf(await PD.blocksToPdf(bl.length ? bl : [{ t: 'p', runs: [{ text: ' ' }] }], { title: base }), base + '.pdf');
@@ -68,8 +69,10 @@ PD.tool({ id: 'doc-editor', cat: 'create', icon: 'W', name: 'Document editor', d
       <div class="field"><label for="fn">File name</label><input class="inp" id="fn" value="document"></div>
       <div class="field"><span class="lb">Save as</span><div class="seg" id="fmt"><button type="button" data-f="docx" aria-pressed="true">Word</button><button type="button" data-f="pdf" aria-pressed="false">PDF</button><button type="button" data-f="md" aria-pressed="false">Markdown</button><button type="button" data-f="html" aria-pressed="false">HTML</button><button type="button" data-f="txt" aria-pressed="false">Text</button></div></div>
       <button class="btn pri big" id="save">Save</button><div class="notice notice-info" role="note"><div><strong>Browser-saved draft:</strong> <span id="st">Changes auto-save locally in this browser only — export your file before clearing browser data.</span></div></div><p class="err" id="er" role="alert"></p></div><div class="card results hide" id="res"></div></aside></div>`;
-    const doc = $('#doc', host); doc.innerHTML = PD.store.get('draft:doc', TPL.blank); $('#fn', host).value = PD.store.get('draft:docname', 'document');
+    const doc = $('#doc', host); doc.innerHTML = DOMPurifyLite(PD.store.get('draft:doc', TPL.blank)); $('#fn', host).value = PD.store.get('draft:docname', 'document');
     let t; doc.oninput = () => { clearTimeout(t); t = setTimeout(() => { PD.store.set('draft:doc', doc.innerHTML); $('#st', host).textContent = 'Draft saved ' + new Date().toLocaleTimeString(); }, 400); };
+    doc.onpaste = e => { e.preventDefault(); const html = e.clipboardData?.getData('text/html'); const plain = e.clipboardData?.getData('text/plain') || ''; if (html) document.execCommand('insertHTML', false, DOMPurifyLite(html)); else document.execCommand('insertText', false, plain); doc.oninput(); };
+    doc.ondrop = e => { e.preventDefault(); PD.toast('Use Open file or Image to import local content.'); };
     $('#fn', host).oninput = e => PD.store.set('draft:docname', e.target.value);
     document.execCommand('styleWithCSS', false, true);
     $$('[data-c]', host).forEach(b => b.onmousedown = e => { e.preventDefault(); document.execCommand(b.dataset.c); doc.oninput(); });
@@ -83,8 +86,29 @@ PD.tool({ id: 'doc-editor', cat: 'create', icon: 'W', name: 'Document editor', d
     $$('#fmt button', host).forEach(b => b.onclick = () => $$('#fmt button', host).forEach(x => x.setAttribute('aria-pressed', x === b)));
     $('#save', host).onclick = async () => { $('#er', host).textContent = ''; try { const fmt = $('#fmt [aria-pressed=true]', host).dataset.f; resultCard(host, await PD.exportHtml(doc.innerHTML, fmt, ($('#fn', host).value || 'document').trim())); } catch (e) { console.error(e); $('#er', host).textContent = e.message; } };
   } });
-/* minimal sanitiser for opened HTML (scripts, handlers, javascript: urls) */
-const DOMPurifyLite = html => { const d = new DOMParser().parseFromString(html, 'text/html'); d.querySelectorAll('script,style,iframe,object,embed,link,meta').forEach(x => x.remove()); d.querySelectorAll('*').forEach(el => [...el.attributes].forEach(a => { if (/^on/i.test(a.name) || (/^(href|src)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) el.removeAttribute(a.name); })); return d.body.innerHTML; };
+/* Inert, allow-listed HTML preview. Never request remote assets or run embedded markup. */
+const DOMPurifyLite = html => {
+  const t = document.createElement('template'); t.innerHTML = String(html || '');
+  const blocked = 'script,style,iframe,object,embed,link,meta,base,head,title,form,input,button,textarea,select,svg,math,video,audio,source,track,picture,canvas,template,noscript';
+  t.content.querySelectorAll(blocked).forEach(el=>el.remove());
+  const tags = new Set('a abbr b blockquote br caption code col colgroup dd del div dl dt em figcaption figure font h1 h2 h3 h4 h5 h6 hr i img ins kbd li mark ol p pre q s samp small span strike strong sub sup table tbody td tfoot th thead tr u ul var'.split(' '));
+  const safeStyles = new Set('color background-color font-family font-size font-weight font-style text-align text-decoration text-decoration-line vertical-align line-height margin margin-top margin-bottom margin-left margin-right padding padding-top padding-bottom padding-left padding-right border-color border-width border-style width height max-width'.split(' '));
+  for (const el of [...t.content.querySelectorAll('*')]) {
+    const tag = el.localName; if (!tags.has(tag)) { el.replaceWith(...el.childNodes); continue; }
+    for (const a of [...el.attributes]) {
+      const n = a.name.toLowerCase(), v = a.value.trim();
+      if (n === 'style') {
+        const saved = Array.from(el.style).filter(k=>safeStyles.has(k)).map(k=>[k,el.style.getPropertyValue(k)]).filter(([,v])=>!/[\\]|url\s*\(|@import|expression\s*\(/i.test(v));
+        el.removeAttribute('style'); for (const [k,v] of saved) el.style.setProperty(k,v);
+      } else if (n === 'src' && tag === 'img' && /^data:image\/(?:png|jpeg|gif|webp|bmp);base64,[a-z0-9+/=\s]+$/i.test(v)) { /* local raster only */ }
+      else if (n === 'href' && tag === 'a' && /^(?:https?:|mailto:|#)/i.test(v)) { /* explicit user-opened link only */ }
+      else if (!['alt','title','colspan','rowspan','width','height','align','dir','lang','start','value','color','face','size'].includes(n)) el.removeAttribute(a.name);
+    }
+    if (tag==='img' && !el.getAttribute('src')) el.replaceWith(document.createTextNode(el.getAttribute('alt') ? `[Image omitted: ${el.getAttribute('alt')}]` : '[External image omitted]'));
+    if (tag==='a' && el.hasAttribute('href')) {el.setAttribute('rel','noopener noreferrer');el.setAttribute('target','_blank');}
+  }
+  return t.innerHTML;
+};
 PD.sanitize = DOMPurifyLite;
 
 /* ---------- 2. spreadsheet editor with formulas ---------- */
@@ -193,26 +217,27 @@ PD.validate = async (lang, text) => {
   if (lang === 'yaml') { await PD.loadScript('vendor/js-yaml.min.js'); try { jsyaml.loadAll(text, () => {}); return { ok: true, msg: 'Valid YAML' }; } catch (e) { return { ok: false, msg: 'YAML error: ' + e.message.split('\n')[0] }; } }
   if (lang === 'xml') { const d = new DOMParser().parseFromString(text, 'application/xml'); const er = d.querySelector('parsererror'); return er ? { ok: false, msg: 'XML error: ' + er.textContent.split('\n').slice(0, 2).join(' ') } : { ok: true, msg: 'Well-formed XML' }; }
   if (lang === 'csv') { await PD.loadScript('vendor/xlsx.full.min.js'); const wb = XLSX.read(text, { type: 'string' }); const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 }); const w = new Set(rows.map(r => r.length)); return { ok: w.size <= 1, msg: `${rows.length} rows` + (w.size > 1 ? ` — rows have different column counts (${[...w].join(', ')})` : `, ${[...w][0] || 0} columns`) }; }
-  return { ok: true, msg: text.split('\n').length + ' lines' };
+  return { ok: null, msg: `Syntax validation is not available for ${LANGS[lang] || lang}; ${text.split('\n').length} line(s).` };
 };
 const fmtXml = s => { let out = '', ind = 0; s.replace(/>\s*</g, '><').replace(/(<[^>]+>)/g, '\n$1\n').split('\n').map(x => x.trim()).filter(Boolean).forEach(t => { if (/^<\//.test(t)) ind = Math.max(0, ind - 1); out += '  '.repeat(ind) + t + '\n'; if (/^<[^!?/][^>]*[^/]>$/.test(t) && !/^<[^>]+>.*<\/[^>]+>$/.test(t)) ind++; }); return out.replace(/(<([\w:.-]+)[^>]*>)\n\s*([^<\n]+)\n\s*(<\/\2>)/g, '$1$3$4'); };
-PD.tool({ id: 'code-editor', cat: 'create', icon: '{ }', name: 'Code & data editor', desc: 'Create, validate and format JSON, YAML, XML, CSV, HTML, config and code files.', keywords: 'json yaml yml xml csv code editor validate format pretty minify lint config text create file ini',
+PD.tool({ id: 'code-editor', cat: 'create', icon: '{ }', name: 'Code & data editor', desc: 'Edit plain code and text; validate JSON, YAML, XML and CSV locally.', keywords: 'json yaml yml xml csv code editor validate format pretty minify lint config text create file ini',
   view(host) {
     host.innerHTML = `<div class="work"><div><div class="toolbar"><select class="inp" id="lang" style="width:auto;min-height:40px;padding:4px 8px" aria-label="File type">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><button class="btn" id="val">Validate</button><button class="btn" id="fmt">Format</button><button class="btn" id="min">Minify</button><button class="btn" id="sortk">Sort keys</button><button class="btn" id="tree">Tree view</button></div>
       <textarea class="inp" id="src" spellcheck="false" style="min-height:58vh;font:14px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre;tab-size:2" aria-label="File contents"></textarea><p class="small" id="msg" role="status"></p><div id="tv" class="card hide" style="max-height:50vh;overflow:auto;font:13.5px ui-monospace,monospace"></div></div>
-      <aside class="side"><div class="card" style="display:grid;gap:12px"><h3>File</h3><div class="row"><button class="btn" id="open">Open…</button><button class="btn" id="new">New</button></div><div class="field"><label for="fn">File name</label><input class="inp" id="fn" value="data.json"></div><button class="btn pri big" id="save">Save file</button><div class="notice notice-info" role="note"><div><strong>Browser-saved draft:</strong> Your code and data stay in this browser's local storage with live syntax validation.</div></div><p class="small mut" style="margin:0">Need another format? Use <a href="#data-convert">Data converter</a>.</p><p class="err" id="er" role="alert"></p></div><div class="card results hide" id="res"></div></aside></div>`;
+      <aside class="side"><div class="card" style="display:grid;gap:12px"><h3>File</h3><div class="row"><button class="btn" id="open">Open…</button><button class="btn" id="new">New</button></div><div class="field"><label for="fn">File name</label><input class="inp" id="fn" value="data.json"></div><button class="btn pri big" id="save">Save file</button><div class="notice notice-info" role="note"><div><strong>Browser-saved draft:</strong> Your code and data stay in this browser's local storage with live validation for JSON, YAML, XML and CSV only. Other file types are text editing.</div></div><p class="small mut" style="margin:0">Need another format? Use <a href="#data-convert">Data converter</a>.</p><p class="err" id="er" role="alert"></p></div><div class="card results hide" id="res"></div></aside></div>`;
     const src = $('#src', host), lang = $('#lang', host), msg = (t, ok) => { const m = $('#msg', host); m.textContent = t; m.style.color = ok === false ? 'var(--bad)' : ok ? 'var(--ok)' : ''; };
     const d = PD.store.get('draft:code', { lang: 'json', name: 'data.json', text: '{\n  "name": "Example",\n  "items": [1, 2, 3],\n  "active": true\n}\n' });
     lang.value = d.lang; src.value = d.text; $('#fn', host).value = d.name;
     let valT;
-    const liveVal = () => { clearTimeout(valT); valT = setTimeout(async () => { if (!src.isConnected) return; const r = await PD.validate(lang.value, src.value); msg((r.ok ? '✓ ' : '✗ ') + r.msg, r.ok); }, 250); };
-    const keep = () => { PD.store.set('draft:code', { lang: lang.value, name: $('#fn', host).value, text: src.value }); liveVal(); };
+    const updateControls = () => { const k = lang.value; $('#fmt',host).disabled = !['json','yaml','xml','html'].includes(k); $('#min',host).disabled = !['json','xml','html'].includes(k); $('#sortk',host).disabled = $('#tree',host).disabled = !['json','yaml'].includes(k); };
+    const liveVal = () => { clearTimeout(valT); valT = setTimeout(async () => { if (!src.isConnected) return; const r = await PD.validate(lang.value, src.value); msg((r.ok === null ? '' : r.ok ? '✓ ' : '✗ ') + r.msg, r.ok); }, 250); };
+    const keep = () => { updateControls(); PD.store.set('draft:code', { lang: lang.value, name: $('#fn', host).value, text: src.value }); liveVal(); };
     src.oninput = keep; $('#fn', host).oninput = keep;
-    liveVal();
+    updateControls(); liveVal();
     src.onkeydown = e => { if (e.key === 'Tab') { e.preventDefault(); const s = src.selectionStart; src.setRangeText('  ', s, src.selectionEnd, 'end'); keep(); } };
     lang.onchange = () => { const fn = $('#fn', host); fn.value = PD.base(fn.value || 'file') + '.' + (lang.value === 'yaml' ? 'yaml' : lang.value); keep(); };
     const parse = async () => { if (lang.value === 'json') return JSON.parse(src.value); if (lang.value === 'yaml') { await PD.loadScript('vendor/js-yaml.min.js'); return jsyaml.load(src.value); } throw new Error('Only JSON and YAML can be parsed for this.'); };
-    $('#val', host).onclick = async () => { const r = await PD.validate(lang.value, src.value); msg((r.ok ? '✓ ' : '✗ ') + r.msg, r.ok); };
+    $('#val', host).onclick = async () => { const r = await PD.validate(lang.value, src.value); msg((r.ok === null ? '' : r.ok ? '✓ ' : '✗ ') + r.msg, r.ok); };
     $('#fmt', host).onclick = async () => { try { if (lang.value === 'json') src.value = JSON.stringify(JSON.parse(src.value), null, 2) + '\n'; else if (lang.value === 'yaml') { await PD.loadScript('vendor/js-yaml.min.js'); src.value = jsyaml.dump(jsyaml.load(src.value), { lineWidth: 120 }); } else if (lang.value === 'xml' || lang.value === 'html') src.value = fmtXml(src.value); else src.value = src.value.split('\n').map(l => l.replace(/\s+$/, '')).join('\n').replace(/\n{3,}/g, '\n\n'); keep(); msg('Formatted', true); } catch (e) { msg('Cannot format: ' + e.message, false); } };
     $('#min', host).onclick = () => { try { if (lang.value === 'json') src.value = JSON.stringify(JSON.parse(src.value)); else if (lang.value === 'xml' || lang.value === 'html') src.value = src.value.replace(/>\s+</g, '><').trim(); else src.value = src.value.replace(/\n\s*\n/g, '\n').trim(); keep(); msg('Minified', true); } catch (e) { msg('Cannot minify: ' + e.message, false); } };
     const sortDeep = v => Array.isArray(v) ? v.map(sortDeep) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sortDeep(v[k])])) : v;
@@ -220,7 +245,7 @@ PD.tool({ id: 'code-editor', cat: 'create', icon: '{ }', name: 'Code & data edit
     $('#tree', host).onclick = async () => { const tv = $('#tv', host); if (!tv.classList.contains('hide')) { tv.classList.add('hide'); return; } try { const v = await parse(); const node = (k, x) => x && typeof x === 'object' ? `<details open><summary>${k !== null ? `<b>${esc(k)}</b>: ` : ''}${Array.isArray(x) ? `[${x.length}]` : `{${Object.keys(x).length}}`}</summary><div style="padding-left:18px">${Object.entries(x).map(([a, b]) => node(a, b)).join('')}</div></details>` : `<div>${k !== null ? `<b>${esc(k)}</b>: ` : ''}<span style="color:${typeof x === 'string' ? 'var(--ok)' : 'var(--acc)'}">${esc(JSON.stringify(x))}</span></div>`; tv.innerHTML = node(null, v); tv.classList.remove('hide'); } catch (e) { msg(e.message, false); } };
     $('#open', host).onclick = async () => { const [f] = await PD.pick({ accept: '*/*', multiple: false }); if (!f) return; if (f.size > 20e6) return msg('That file is over 20 MB — too big for the editor.', false); src.value = await f.text(); $('#fn', host).value = f.name; const e = PD.ext(f.name); lang.value = e === 'yml' ? 'yaml' : e === 'htm' ? 'html' : LANGS[e] ? e : 'txt'; keep(); msg('Opened ' + f.name, true); };
     $('#new', host).onclick = () => { src.value = lang.value === 'json' ? '{\n  \n}\n' : ''; $('#fn', host).value = 'untitled.' + (lang.value === 'yaml' ? 'yaml' : lang.value); keep(); };
-    $('#save', host).onclick = async () => { const name = ($('#fn', host).value || 'file.txt').trim(); const r = await PD.validate(lang.value, src.value); if (!r.ok) msg('Saved, but note: ' + r.msg, false); resultCard(host, { name, data: new Blob([src.value], { type: PD.mime(name) === 'application/octet-stream' ? 'text/plain' : PD.mime(name) }) }); };
+    $('#save', host).onclick = async () => { const name = ($('#fn', host).value || 'file.txt').trim(); const r = await PD.validate(lang.value, src.value); if (r.ok === false) msg('Saved, but note: ' + r.msg, false); else if (r.ok === null) msg(r.msg, null); resultCard(host, { name, data: new Blob([src.value], { type: PD.mime(name) === 'application/octet-stream' ? 'text/plain' : PD.mime(name) }) }); };
   } });
 
 /* ---------- 5. document converter (any → any) ---------- */

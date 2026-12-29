@@ -1,14 +1,16 @@
 {
   "name": "fixmydoc",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "private": true,
-  "description": "FixMyDoc — private, offline-ready PDF and document studio that runs entirely in the browser.",
+  "description": "FixMyDoc \u2014 private, offline-ready PDF and document studio that runs entirely in the browser.",
   "license": "MIT",
   "scripts": {
     "serve": "node tests/serve.js 8080",
-    "test": "node tests/vendor-versions.cjs && node tests/vendor-smoke.cjs && playwright test",
-    "test:matrix": "node tests/vendor-versions.cjs && node tests/vendor-smoke.cjs && playwright test tests/hub.spec.js tests/matrix.spec.js",
-    "build:cws": "node scripts/build-cws.cjs"
+    "test": "node tests/vendor-versions.cjs && node tests/vendor-smoke.cjs && npm run build:cws && playwright test",
+    "test:matrix": "node tests/vendor-versions.cjs && node tests/vendor-smoke.cjs && playwright test tests/hub.spec.js tests/release-gate.spec.js tests/options.spec.js tests/visual.spec.js tests/option-sweep.spec.js tests/matrix.spec.js",
+    "build:cws": "node scripts/build-cws.cjs",
+    "test:core": "node tests/vendor-versions.cjs && node tests/vendor-smoke.cjs && playwright test tests/hub.spec.js tests/release-gate.spec.js tests/options.spec.js tests/visual.spec.js tests/option-sweep.spec.js",
+    "test:extension": "npm run build:cws && playwright test tests/extension.spec.js"
   },
   "devDependencies": {
     "@cantoo/pdf-lib": "2.11.1",

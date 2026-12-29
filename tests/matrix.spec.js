@@ -133,7 +133,8 @@ for (const [engName, engine] of [
   ['WebKit', webkit]
 ]) {
   test(`M3 Cross-browser (${engName}): home, Ctrl+K, Merge PDF, Arabic PDF, Code Validator`, async () => {
-    const launchOpts = engName === 'WebKit' && WEBKIT_EXEC ? { executablePath: WEBKIT_EXEC } : {};
+    const executablePath = engName === 'WebKit' ? WEBKIT_EXEC : engName === 'Chromium' ? process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE : engName === 'Firefox' ? process.env.PLAYWRIGHT_FIREFOX_EXECUTABLE : undefined;
+    const launchOpts = executablePath ? { executablePath } : {};
     const b = await engine.launch(launchOpts);
     const ctx = await b.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true });
     const page = await ctx.newPage();

@@ -48,7 +48,7 @@ PD.applyObjects = async (doc, objs) => {
 PD.Editor = class {
   constructor(host, { modes, onReady, sidebar = '' } = {}) { this.host = host; this.modes = modes; this.objs = []; this.undo = []; this.mode = modes[0][0]; this.pageI = 0; this.sel = null; this.style = { color: '#1f1f1f', size: 16, font: 'helv', stroke: 2, opacity: 1 }; this.onReady = onReady; this.sidebar = sidebar; }
   async open(file) {
-    this.file = file; if (this.pj) await PD.closePdf(this.pj); this.pj = await PD.pjs(file); this.n = this.pj.numPages; this.lib = await PD.loadPdf(file); this.pageI = 0; this.objs = []; await this.render(); this.onReady && this.onReady(this);
+    this.file = file; if (this.pj) await PD.closePdf(this.pj); this.pj = await PD.pjs(file); this.n = this.pj.numPages; this.lib = await PD.loadPdf(file); this.pageI = 0; this.objs = []; this.undo = []; this.sel = null; await this.render(); this.onReady && this.onReady(this);
   }
   async render() {
     const h = this.host;
@@ -62,14 +62,17 @@ PD.Editor = class {
       $('#edel', h).onclick = () => { if (this.sel) { this.push(); this.objs = this.objs.filter(o => o !== this.sel); this.sel = null; this.draw(); } };
       const st = () => { this.style = { ...this.style, color: $('#ecol', h).value, size: +$('#esz', h).value || 16, font: $('#efn', h).value, stroke: +$('#est2', h).value || 2 }; if (this.sel) { Object.assign(this.sel, { color: this.style.color, size: this.style.size, font: this.style.font, stroke: this.style.stroke }); this.draw(); } };
       ['#ecol', '#esz', '#efn', '#est2'].forEach(s => $(s, h).oninput = st);
-      $('#epv', h).onclick = () => { if (this.pageI > 0) { this.pageI--; this.render(); } };
-      $('#enx', h).onclick = () => { if (this.pageI < this.n - 1) { this.pageI++; this.render(); } };
+      $('#epv', h).onclick = () => { if (this.pageI > 0) { this.sel = null; this.pageI--; this.render().catch(e => PD.toast(e.message)); } };
+      $('#enx', h).onclick = () => { if (this.pageI < this.n - 1) { this.sel = null; this.pageI++; this.render().catch(e => PD.toast(e.message)); } };
       this.bind();
     }
+    const seq = this.renderSeq = (this.renderSeq || 0) + 1;
     $('#epi', h).textContent = `Page ${this.pageI + 1} of ${this.n}`;
+    $('#epv', h).disabled = this.pageI === 0; $('#enx', h).disabled = this.pageI === this.n - 1;
+    this.onPageChange && this.onPageChange();
     const p = await this.pj.getPage(this.pageI + 1); const vp = p.getViewport({ scale: 1 });
     const cw = Math.min(1100, Math.max(600, (h.clientWidth || 800) * devicePixelRatio));
-    const c = await PD.renderPage(p, cw / vp.width); const cv = $('#ecv', h); cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0);
+    const c = await PD.renderPage(p, cw / vp.width); if (seq !== this.renderSeq || !h.isConnected) return; const cv = $('#ecv', h); cv.width = c.width; cv.height = c.height; cv.getContext('2d').drawImage(c, 0, 0);
     const ov = $('#eov', h); ov.width = c.width; ov.height = c.height; this.ptW = vp.width; this.ptH = vp.height; this.draw();
   }
   push() { this.undo.push(this.objs.map(o => ({ ...o }))); if (this.undo.length > 60) this.undo.shift(); }
@@ -143,11 +146,31 @@ const editorTool = (def) => PD.tool({ ...def, view(host) {
   return () => ed.destroy();
 } });
 
-editorTool({ id: 'edit', cat: 'edit', icon: 'EDT', name: 'Edit PDF', desc: 'Add text, boxes, highlights, freehand ink, images or white-out on any page.', action: 'Save PDF', keywords: 'annotate write text add image shape highlight draw whiteout white out correct fill typewriter', panelTitle: 'How to',
+editorTool({ id: 'edit', cat: 'edit', icon: 'EDT', name: 'Edit PDF', desc: 'Remove unwanted pages and add text, highlights, shapes, ink or images in one PDF.', action: 'Save edited PDF', keywords: 'annotate write text add image shape highlight draw whiteout white out correct fill typewriter delete remove pages', panelTitle: 'Edit and manage pages',
   modes: [['select', 'Select / move'], ['text', 'Text'], ['hl', 'Highlight'], ['rect', 'Box'], ['ellipse', 'Circle'], ['line', 'Line'], ['draw', 'Pen'], ['white', 'White-out'], ['image', 'Image']],
-  panel: `<p class="small mut" style="margin:0">Pick a tool, then click or drag on the page. Double-click text to change it. Select / move lets you drag or delete anything you added. White-out + Text is the quickest way to correct a word.</p><button class="btn" id="pimg">Choose image…</button>`,
-  setup(ed, host) { const pickImg = async () => { const [f] = await PD.pick({ accept: 'image/png,image/jpeg,image/webp', multiple: false }); if (!f) return; let bytes = await PD.readBytes(f), mime = f.type; if (!/png|jpe?g/.test(mime)) { bytes = await PD.toPngBytes(f); mime = 'image/png'; } const bmp = await createImageBitmap(new Blob([bytes], { type: mime })); ed.pending = { img: { bytes, mime }, w: bmp.width, h: bmp.height, wFrac: 0.3 }; PD.toast('Now tap the page where the image goes'); }; $('#pimg', host).onclick = pickImg; ed.onImageMode = () => { if (!ed.pending) pickImg(); }; },
-  async save(ed) { const d = await PD.loadPdf(ed.file); await PD.applyObjects(d, ed.objs); return PD.savePdf(d, PD.base(ed.file.name) + '_edited.pdf'); } });
+  panel: `<p class="small mut" style="margin:0">Choose a PDF, then navigate to any page. Add annotations or mark pages you do not want in the exported copy. Your original stays untouched.</p>
+    <div class="field"><label for="e-remove-pages">Pages to remove</label><input class="inp" id="e-remove-pages" placeholder="e.g. 2, 5-7" disabled aria-describedby="e-removal-status"><p class="small mut" id="e-removal-status" role="status">Choose a PDF first.</p></div>
+    <button class="btn" id="e-remove-current" disabled>Remove current page</button><button class="btn" id="e-clear-removal" disabled>Clear removal list</button>
+    <p class="small mut" style="margin:0">Page numbers refer to the original. Marked pages remain visible for review and are omitted on export. For permanent removal of sensitive text, use <a href="#redact">Redact PDF</a>; white-out alone only covers it.</p><button class="btn" id="pimg">Choose image…</button>`,
+  setup(ed, host) {
+    const field = $('#e-remove-pages', host), status = $('#e-removal-status', host), toggle = $('#e-remove-current', host), clear = $('#e-clear-removal', host);
+    const update = () => {
+      if (!ed.n || field.disabled) return;
+      try {
+        const removed = field.value.trim() ? PD.expandRanges(field.value, ed.n) : [];
+        const remaining = ed.n - removed.length;
+        status.textContent = remaining ? `${remaining} of ${ed.n} pages will be kept${removed.includes(ed.pageI + 1) ? ' · current page marked for removal' : ''}.` : 'Keep at least one page before saving.';
+        const marked = removed.includes(ed.pageI + 1); toggle.textContent = marked ? 'Keep current page' : 'Remove current page'; toggle.setAttribute('aria-pressed', String(marked)); $('#stg', ed.host)?.classList.toggle('marked-removal', marked);
+        toggle.disabled = false; clear.disabled = !field.value;
+      } catch (e) { status.textContent = e.message; toggle.disabled = true; clear.disabled = false; $('#stg', ed.host)?.classList.remove('marked-removal'); }
+    };
+    field.oninput = update; ed.onPageChange = update;
+    toggle.onclick = () => { try { const ids = new Set(field.value.trim() ? PD.expandRanges(field.value, ed.n) : []); const page = ed.pageI + 1; if (ids.has(page)) ids.delete(page); else ids.add(page); field.value = [...ids].sort((a,b)=>a-b).join(', '); update(); } catch(e) {status.textContent=e.message;} };
+    clear.onclick = () => { field.value = ''; update(); };
+    ed.onReady = () => { field.value = ''; field.disabled = false; $('#epi', ed.host).parentElement.append(toggle); update(); };
+    const pickImg = async () => { const [f] = await PD.pick({ accept: 'image/png,image/jpeg,image/webp', multiple: false }); if (!f) return; try { let bytes = await PD.readBytes(f), mime = f.type; if (!/png|jpe?g/.test(mime)) { bytes = await PD.toPngBytes(f); mime = 'image/png'; } const bmp = await createImageBitmap(new Blob([bytes], { type: mime })); ed.pending = { img: { bytes, mime }, w: bmp.width, h: bmp.height, wFrac: 0.3 }; PD.toast('Now tap the page where the image goes'); } catch(e) { PD.toast(e.message); } }; $('#pimg', host).onclick = pickImg; ed.onImageMode = () => { if (!ed.pending) pickImg(); };
+  },
+  async save(ed, host) { const field = $('#e-remove-pages', host).value.trim(); const d = await PD.loadPdf(ed.file); const removed = new Set(field ? PD.expandRanges(field, d.getPageCount()) : []); const keep = d.getPageIndices().filter(i => !removed.has(i + 1)).map(i => i + 1); if (!keep.length) throw new Error('Keep at least one page before saving.'); await PD.applyObjects(d, ed.objs.filter(o => !removed.has(o.page + 1))); return PD.savePdf(removed.size ? await PD.pickPages(d, keep) : d, PD.base(ed.file.name) + '_edited.pdf'); } });
 
 /* signature pad helper */
 PD.sigPad = (host, onDone) => {
@@ -193,17 +216,25 @@ editorTool({ id: 'sign', cat: 'edit', icon: 'SGN', name: 'Sign PDF', desc: 'Draw
 /* Redact: true removal — affected pages are re-drawn as images with black boxes, so hidden text cannot be recovered */
 editorTool({ id: 'redact', cat: 'edit', icon: 'RDX', name: 'Redact PDF', desc: 'Black out text and areas for good — content under the boxes is destroyed, not hidden.', action: 'Redact and save', keywords: 'redact blackout hide sensitive remove private censor gdpr',
   modes: [['redact', 'Draw box'], ['select', 'Select / move']], panelTitle: 'Redaction',
-  panel: `<div class="notice notice-warn" role="note"><div><strong>Irreversible redaction:</strong> Affected pages are flattened to images before saving so redacted text and metadata underneath are permanently destroyed and cannot be recovered. Keep a backup copy of your original PDF.</div></div><div class="field"><label for="rq">Find and redact text</label><div class="row" style="flex-wrap:nowrap"><input class="inp" id="rq" placeholder="e.g. a name, email, IBAN"><button type="button" class="btn" id="rfind">Mark</button></div></div><label class="chk"><input type="checkbox" id="rre"> Treat as a pattern (regex)</label><div class="row"><button type="button" class="btn" id="remail">Mark emails</button><button type="button" class="btn" id="rphone">Mark phone numbers</button></div><p class="small mut" style="margin:0" id="rinfo">Mark areas on the page or search text above, review the black boxes, then save.</p>`,
+  panel: `<div class="notice notice-warn" role="note"><div><strong>Irreversible redaction:</strong> Affected pages are flattened to images before saving so redacted text and metadata underneath are permanently destroyed and cannot be recovered. Keep a backup copy of your original PDF.</div></div><div class="field"><label for="rq">Find and redact text</label><div class="row" style="flex-wrap:nowrap"><input class="inp" id="rq" disabled placeholder="e.g. a name, email, IBAN"><button type="button" class="btn" id="rfind" disabled>Mark</button></div></div><label class="chk"><input type="checkbox" id="rre" disabled> Treat as a pattern (regex)</label><div class="row"><button type="button" class="btn" id="remail" disabled>Mark emails</button><button type="button" class="btn" id="rphone" disabled>Mark phone numbers</button></div><p class="small mut" style="margin:0" id="rinfo">Mark areas on the page or search text above, review the black boxes, then save.</p>`,
+  opened(ed, host) { ['#rq', '#rfind', '#rre', '#remail', '#rphone'].forEach(s => $(s, host).disabled = false); },
   setup(ed, host) {
+    let marking = false;
+    const controls = ['#rq', '#rfind', '#rre', '#remail', '#rphone', '#go'];
     const mark = async re => {
-      if (!ed.file) return PD.toast('Choose a PDF first'); let count = 0;
-      const pages = await PD.pdfTextPages(ed.file);
+      if (marking || !ed.lib || $('#go', host).disabled) return;
+      marking = true; controls.forEach(s => $(s, host).disabled = true);
+      $('#rinfo', host).textContent = 'Searching pages…'; let count = 0;
+      try {
+      const pages = await PD.pdfTextPages(ed.file); ed.push();
       pages.forEach((p, pi) => p.items.forEach(it => { re.lastIndex = 0; let m; const s = it.str; while ((m = re.exec(s)) && m[0]) { const cw = it.w / Math.max(1, s.length); const x0 = it.x + cw * m.index, x1 = x0 + cw * m[0].length; ed.objs.push({ page: pi, kind: 'redact', u0: (x0 - 1) / p.w, u1: (x1 + 1) / p.w, v0: 1 - (it.y + it.h * 1.05) / p.h, v1: 1 - (it.y - it.h * 0.28) / p.h }); count++; if (!re.global) break; } }));
       ed.draw(); $('#rinfo', host).textContent = `${count} match${count === 1 ? '' : 'es'} marked. Review the boxes, then redact.`;
+      } catch (e) { $('#rinfo', host).textContent = 'Search failed: ' + e.message; }
+      finally { marking = false; controls.forEach(s => $(s, host).disabled = false); }
     };
-    $('#rfind', host).onclick = () => { const q = $('#rq', host).value; if (!q) return; let re; try { re = $('#rre', host).checked ? new RegExp(q, 'gi') : new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'); } catch (e) { return PD.toast('That pattern is not valid'); } ed.push(); mark(re); };
-    $('#remail', host).onclick = () => { ed.push(); mark(/[\w.+-]+@[\w-]+\.[\w.-]+/g); };
-    $('#rphone', host).onclick = () => { ed.push(); mark(/\+?\d[\d\s().-]{6,}\d/g); };
+    $('#rfind', host).onclick = () => { const q = $('#rq', host).value; if (!q) return; let re; try { re = $('#rre', host).checked ? new RegExp(q, 'gi') : new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'); } catch (e) { return PD.toast('That pattern is not valid'); } mark(re); };
+    $('#remail', host).onclick = () => { mark(/[\w.+-]+@[\w-]+\.[\w.-]+/g); };
+    $('#rphone', host).onclick = () => { mark(/\+?\d[\d\s().-]{6,}\d/g); };
   },
   async save(ed) {
     const boxes = ed.objs.filter(o => o.kind === 'redact'); if (!boxes.length) throw new Error('Mark something to redact first.');

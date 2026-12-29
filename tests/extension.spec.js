@@ -37,6 +37,7 @@ async function launchExtension(viewport = { width: 1366, height: 768 }) {
   const ctx = await chromium.launchPersistentContext(userDataDir, {
     headless: false,
     channel: undefined,
+    ...(process.env.PLAYWRIGHT_EXTENSION_EXECUTABLE ? { executablePath: process.env.PLAYWRIGHT_EXTENSION_EXECUTABLE } : {}),
     viewport,
     acceptDownloads: true,
     args: [

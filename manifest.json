@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "FixMyDoc — Private PDF & Document Studio",
+  "name": "FixMyDoc \u2014 Private PDF & Document Studio",
   "short_name": "FixMyDoc",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Private, offline-ready PDF & document studio in your browser. Merge, split, compress, edit, redact, protect, OCR & convert locally.",
   "icons": {
     "16": "icons/icon-16.png",

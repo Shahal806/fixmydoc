@@ -392,7 +392,7 @@ PD.toPngBytes = async blob => { try { const bmp = await createImageBitmap(blob);
 /* HTML -> blocks */
 const dataUrlBytes = u => { const m = /^data:([^;,]+)(;base64)?,(.*)$/s.exec(u || ''); if (!m) return null; const raw = m[2] ? atob(m[3]) : decodeURIComponent(m[3]); const b = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) b[i] = raw.charCodeAt(i); return { bytes: b, mime: m[1] }; };
 PD.htmlToBlocks = html => {
-  const doc = new DOMParser().parseFromString(html, 'text/html'); const out = [];
+  const doc = new DOMParser().parseFromString(PD.sanitize ? PD.sanitize(html) : html, 'text/html'); const out = [];
   const runsOf = (node, st = {}) => {
     const runs = [];
     node.childNodes.forEach(n => {

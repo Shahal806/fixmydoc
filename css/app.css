@@ -647,7 +647,9 @@ textarea.inp { min-height: 110px; resize: vertical; }
 /* Canvas editor */
 .stage { position: relative; margin: 0 auto; max-width: 100%; touch-action: none; }
 .stage canvas { display: block; width: 100%; height: auto; background: #fff; box-shadow: var(--sh-md); border: 1px solid var(--line); border-radius: 6px; }
-.stage .ov { position: absolute; inset: 0; }
+.stage .ov { position: absolute; inset: 0; background: transparent; box-shadow: none; border-color: transparent; }
+.pg [data-c] { display: grid; place-items: center; width: 100%; min-height: 140px; border-radius: 4px; background: var(--panel); }
+.stage.marked-removal { outline: 2px dashed #c77700; outline-offset: 3px; }
 .toolbar {
   display: flex;
   flex-wrap: wrap;
